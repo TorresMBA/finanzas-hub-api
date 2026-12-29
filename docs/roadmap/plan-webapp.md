@@ -14,7 +14,7 @@ Son comprobaciones en Mercury, no código.
 | Qué | Hecho cuando |
 |---|---|
 | Copia de prod y prueba de restauración | La API arranca contra una copia restaurada y la fecha está en [operations.md](../devops/operations.md#copias-de-seguridad) |
-| IP real en el límite de `/auth` | Dos redes distintas no comparten el límite al entrar por el túnel de Cloudflare, y al superarlo responde 429 |
+| IP real en el límite de `/auth` | **Hecho** (29-dic-2026, en dev). A las 20 peticiones por minuto responde 429; desde otra dirección se sigue pudiendo entrar, y un `X-Forwarded-For` falso no lo evita |
 | Correo con dominio propio | La recuperación de contraseña llega a Gmail y a Outlook sin caer en spam |
 | Resto de [go-live.md](../devops/go-live.md) | Recorrida. Quitar la fila «Copia previa», que describe la copia retirada en la 1.0.3 |
 
