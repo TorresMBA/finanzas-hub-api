@@ -93,7 +93,7 @@ finanzas-hub-api/
       Program.cs                   registra los jobs
       Jobs/
         PeriodicJob.cs             base de un job periódico
-        Platform/                  PurgeExpiredIdempotencyKeysJob, SendEmailsJob
+        Platform/                  HeartbeatJob, PurgeExpiredIdempotencyKeysJob, SendEmailsJob
         Notifications/             SendWhatsAppJob
         Scheduling/                RunDueOccurrencesJob
   tests/

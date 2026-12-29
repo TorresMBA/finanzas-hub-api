@@ -29,6 +29,7 @@ Son comprobaciones en Mercury, no código.
 | 5 | Editar un gasto compartido mientras nadie lo haya pagado | Hoy se cancela y se registra de nuevo. Si quien pagó lo llevó a su cuenta, ese movimiento cambia con él | M |
 | 6 | Que el login no distinga una cuenta bloqueada de una que no existe | Hoy `auth.locked_out` revela que la cuenta existe | S |
 | 7 | Invitar desde Metas y Gastos compartidos, y gestionar el círculo (resto de la porción D) | Hoy hay que ir a Configuración | M |
+| 8 | Que el Worker salga `unhealthy` si no llega a su base | **Hecho** (29-dic-2026). El de prod apuntaba a la base de dev y aparecía `healthy`: con WhatsApp apagado, su job terminaba bien sin tocar la base y mantenía el latido | S |
 
 **Aceptación:** quien debe algo no puede salir y se le dice qué falta; una cuenta nueva no hace parecer que se perdió dinero; editar deja el saldo igual que anular y registrar de nuevo.
 

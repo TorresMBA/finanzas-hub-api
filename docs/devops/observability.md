@@ -45,7 +45,7 @@ Métricas que existen hoy, todas en el `Meter` `PersonalFinance`:
 
 Las métricas diseñadas en la fase 6 existen todas desde el 17-oct-2026.
 
-Health checks: `/health/live` (el proceso responde) y `/health/ready` (base de datos alcanzable y sin migraciones pendientes).
+Health checks: `/health/live` (el proceso responde) y `/health/ready` (base de datos alcanzable y sin migraciones pendientes). El Worker no tiene HTTP: `HeartbeatJob` hace esas mismas comprobaciones cada minuto y, si pasan, toca un archivo que vigila el `HEALTHCHECK` de la imagen. Tras unos 5 minutos sin tocarlo y tres comprobaciones fallidas, `docker ps` lo muestra `unhealthy`.
 
 ### U.4 Auditoría financiera
 

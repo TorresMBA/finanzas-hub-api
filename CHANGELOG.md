@@ -7,6 +7,7 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 ### Corregido
 
 - Nadie sale de un espacio, ni lo sacan, mientras deba o le deban en un gasto compartido o tenga dinero en una meta. Antes la deuda quedaba abierta sin que esa persona pudiera verla ni pagarla. Tampoco se puede cargar un gasto a quien ya salió ni anular un pago suyo.
+- El Worker aparece `unhealthy` en Docker cuando no llega a su base o le faltan migraciones. Antes, con WhatsApp apagado, aparecía `healthy` aunque fallaran los demás jobs.
 
 ## [1.0.4] - 2026-12-29
 
