@@ -62,7 +62,7 @@ Un proveedor SMTP con dominio propio, no una cuenta personal de Gmail: los corre
 | Copia previa | El log de Jenkins muestra `Copia lista: ... pre-deploy-<build>.dump` |
 | Versión | `curl https://<dominio>/health/live` devuelve `{"status":"Healthy","version":"1.0.0"}` con la versión esperada |
 | Base y migraciones | `/health/ready` responde 200 |
-| Worker | `docker ps` muestra `finanzas-hub-worker-prod` como `healthy`: el Worker toca un archivo tras cada job correcto, y la imagen lo vigila |
+| Worker | `docker ps` muestra `finanzas-hub-worker-prod` como `healthy`: `HeartbeatJob` toca un archivo cada minuto mientras llega a la base y no faltan migraciones, y la imagen lo vigila. Comprueba también que `ConnectionStrings__PersonalFinance` es la misma base que la de la API |
 | Logs | `docker logs finanzas-hub-api-prod --since 10m` sin errores; en prod salen en JSON, una línea por entrada |
 | Recorrido | Iniciar sesión, registrar un movimiento, verlo en Inicio |
 

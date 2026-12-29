@@ -14,8 +14,8 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
 EXPOSE 8080
 USER $APP_UID
 
-# Solo el Worker tiene algo que comprobar desde dentro: cada job que termina bien toca este archivo, y los que corren
-# cada 10 s lo mantienen al día. Más de 5 minutos sin tocarlo es un Worker atascado o sin base de datos.
+# Solo el Worker tiene algo que comprobar desde dentro: HeartbeatJob toca este archivo cada minuto mientras la
+# base responda y no le falten migraciones. Más de 5 minutos sin tocarlo es un Worker atascado o sin base de datos.
 # El API responde 200 sin más (su salud se ve desde fuera en /health/ready).
 HEALTHCHECK --interval=1m --timeout=5s --start-period=2m --retries=3 \
   CMD sh -c 'ls PersonalFinance.Worker.dll >/dev/null 2>&1 || exit 0; [ -n "$(find /tmp/personal-hub-worker.alive -mmin -5 2>/dev/null)" ]'
