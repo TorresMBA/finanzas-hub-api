@@ -74,10 +74,8 @@ Paquetes de .NET a la 10.0.16 por dos vulnerabilidades de denegación de servici
 
 | Pendiente | Cómo |
 |---|---|
-| Confirmar que `mercury-backup.timer` copia la base de prod | [operations.md](../devops/operations.md#copias-de-seguridad) |
-| Primer build con integración en CI | La etapa arranca un PostgreSQL en la red del agente (`--network container:$(hostname)`); no se pudo probar fuera de Mercury |
+| Restaurar una copia de prod | El timer sí la copia a diario (comprobado el 29-dic-2026). Falta restaurarla y guardar otra fuera del servidor: [operations.md](../devops/operations.md#copias-de-seguridad) |
 | Rol propio de la base (`tools/db-roles.sql`) y `finanzas-hub-migrate.env` | Opcional para la 1.0, recomendado. [secrets.md](../devops/secrets.md) |
-| ¿Hay un CDN (Cloudflare) delante? | Si lo hay, el proxy TLS debe reemplazar `X-Forwarded-For` por `CF-Connecting-IP`, o el límite de `/auth` se reparte entre todos ([deployment.md](../devops/deployment.md)) |
 | Recorrer [go-live.md](../devops/go-live.md) | Antes de abrir a los usuarios |
 
 ### Pendiente para la 1.1
@@ -126,7 +124,7 @@ Lo que una fase cerrada no hizo y sigue debiéndose. Al retomar un punto, se bor
 | Archivar un workspace | Sin fecha |
 | Foto de perfil | Sin fecha |
 | Inicio de sesión con Google o Microsoft (OQ-25) | Backlog diferido |
-| Respuesta 429 del límite de `/auth` | Sin verificar; se prueba al desplegar. El envío por SMTP real ya se probó con Gmail (confirmación y recuperación de contraseña, commit `fdb9f50`); en Production es obligatorio (1.0) |
+| Respuesta 429 del límite de `/auth` | Verificada en dev el 29-dic-2026. El envío por SMTP real ya se probó con Gmail (confirmación y recuperación de contraseña, commit `fdb9f50`); en Production es obligatorio (1.0) |
 
 ### Fase 2
 
