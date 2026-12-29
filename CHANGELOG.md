@@ -4,6 +4,10 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+### Corregido
+
+- Nadie sale de un espacio, ni lo sacan, mientras deba o le deban en un gasto compartido o tenga dinero en una meta. Antes la deuda quedaba abierta sin que esa persona pudiera verla ni pagarla. Tampoco se puede cargar un gasto a quien ya salió ni anular un pago suyo.
+
 ## [1.0.3] - 2026-11-08
 
 Solo la API (el pipeline). La web sigue en 1.0.2.

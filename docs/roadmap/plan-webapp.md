@@ -1,0 +1,79 @@
+# Plan de la webapp después de la 1.0
+
+- Estado: **aprobado** (29-dic-2026)
+- Alcance: pulir la webapp y añadirle funciones. El bot en Node queda descartado de momento.
+
+Tres versiones pequeñas en lugar de una 1.1 grande: cada una se puede desplegar y probar sola. El avance de cada fase sigue en [status.md](status.md).
+
+Tamaño: **S** toca una capa o una pantalla; **M** es una porción vertical completa; **L** añade modelo, migración y pantallas nuevas.
+
+## Antes de empezar: cerrar la 1.0
+
+Son comprobaciones en Mercury, no código.
+
+| Qué | Hecho cuando |
+|---|---|
+| Copia de prod y prueba de restauración | La API arranca contra una copia restaurada y la fecha está en [operations.md](../devops/operations.md#copias-de-seguridad) |
+| IP real en el límite de `/auth` | Dos redes distintas no comparten el límite al entrar por el túnel de Cloudflare, y al superarlo responde 429 |
+| Correo con dominio propio | La recuperación de contraseña llega a Gmail y a Outlook sin caer en spam |
+| Resto de [go-live.md](../devops/go-live.md) | Recorrida. Quitar la fila «Copia previa», que describe la copia retirada en la 1.0.3 |
+
+## 1.1: que lo que ya existe no confunda ni falle
+
+| # | Qué | Por qué | Tamaño |
+|---|---|---|---|
+| 1 | No poder salir de un espacio, ni ser sacado, con deudas o dinero en una meta (porción D del ADR-023) | **Hecho** (29-dic-2026). Antes alguien podía irse y dejar deudas abiertas | M |
+| 2 | Aclarar el saldo inicial en Transacciones | Lo pidieron los clientes: con una cuenta recién abierta, Ingresos sale en 0 y el neto en negativo. Ver decisión 1 | M |
+| 3 | Aplicar el formato de fecha y la región elegidos en Preferencias | La pantalla los guarda, pero todo se muestra en `es-PE`. Un solo lugar para formatear fechas y números, en `shared/ui`. No incluye traducir la aplicación: la opción «English» cambia solo los formatos y su texto debe decirlo | M |
+| 4 | Editar una transferencia | Hoy se anula y se registra de nuevo. Primero dentro de un libro; entre libros sigue como está | M |
+| 5 | Editar un gasto compartido mientras nadie lo haya pagado | Hoy se cancela y se registra de nuevo. Si quien pagó lo llevó a su cuenta, ese movimiento cambia con él | M |
+| 6 | Que el login no distinga una cuenta bloqueada de una que no existe | Hoy `auth.locked_out` revela que la cuenta existe | S |
+| 7 | Invitar desde Metas y Gastos compartidos, y gestionar el círculo (resto de la porción D) | Hoy hay que ir a Configuración | M |
+
+**Aceptación:** quien debe algo no puede salir y se le dice qué falta; una cuenta nueva no hace parecer que se perdió dinero; editar deja el saldo igual que anular y registrar de nuevo.
+
+## 1.2: movimientos programados completos
+
+| # | Qué | Tamaño |
+|---|---|---|
+| 1 | Editar una regla: cambia las fechas futuras y conserva lo ya registrado | M |
+| 2 | Frecuencias semanal y quincenal | M |
+| 3 | Programar transferencias y pagos de tarjeta | L |
+| 4 | Aporte automático a una meta | M, después del 3 |
+| 5 | Fecha objetivo de las metas y vencimiento de los depósitos en el Calendario | S |
+
+**Aceptación:** el sueldo quincenal, el pago de la tarjeta y el ahorro mensual quedan programados sin repetir reglas, y una fecha nunca se registra dos veces.
+
+## 1.3: tarjetas y tipo de cambio (fase 14)
+
+El dominio y los tests de V1 se portan, adaptados al ledger de esta versión ([v1-review.md](v1-review.md)).
+
+| # | Porción | Tamaño |
+|---|---|---|
+| 1 | Estado de cuenta por ciclo: saldo, pago del mes y movimientos | M |
+| 2 | Compras en cuotas: el gasto se reconoce entero el día de la compra, el disponible baja por el total y cada ciclo exige su cuota; el interés es un gasto del ciclo | L |
+| 3 | Conciliación contra el extracto, con ajuste explícito si no cuadra | L |
+| 4 | Tipo de cambio automático e historial en pantalla. Si la fuente falla, sigue vigente el último y se puede poner a mano | M |
+
+Antes del código hace falta un ADR de cuotas y conciliación, porque cambia los estados de una operación y añade el pago del mes a la tarjeta. No hay mock de estas pantallas: hay que diseñarlas.
+
+**Aceptación:** una compra en 6 cuotas reduce el disponible por el total y cada estado de cuenta exige solo su cuota.
+
+## Decisiones
+
+| # | Decisión | Resultado | Afecta a |
+|---|---|---|---|
+| 1 | Cómo mostrar el saldo inicial | Aprobado: no se cuenta como ingreso, porque falsearía los reportes y la tasa de ahorro. Se muestra junto a los totales «Saldo al empezar el mes», «Cuentas abiertas este mes» (una sola cifra, con su detalle por cuenta) y «Saldo actual» | 1.1, punto 2 |
+| 2 | ¿El quincenal es cada 14 días o el 15 y fin de mes? | Aprobado: el 15 y fin de mes | 1.2, punto 2 |
+| 3 | Fuente del tipo de cambio | Pendiente: comparar fuentes al escribir el ADR | 1.3, porción 4 |
+
+## Queda fuera
+
+- **Bot en Node.** Descartado de momento (29-dic-2026). Siguen vigentes OQ-08 (solo participan miembros) y OQ-23 (WhatsApp solo consulta).
+- **Sin versión asignada:** 2FA, cifrar las claves de Data Protection, plantillas de WhatsApp en Meta, PDF, dividendos, presupuesto semanal, dividir un gasto, push y resumen semanal. Se eligen al cerrar la 1.1, según lo que pidan los usuarios.
+
+## Cómo se trabaja cada punto
+
+- Una rama `feature/*` desde `develop` en los dos repositorios, en el orden de [implementation-order.md](implementation-order.md).
+- Solo los tests clave: reglas de dinero, privacidad (lo ajeno responde 404) y el criterio de aceptación.
+- Pantallas con sus cuatro estados, en móvil y escritorio, y en los dos temas.

@@ -209,6 +209,57 @@ public class WorkspacesTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Nobody_leaves_with_a_debt_or_with_money_in_a_goal_and_nobody_gets_a_debt_once_out()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var workspace = $"/api/v1/workspaces/{brian.PersonalWorkspaceId}";
+        var juanEmail = Accounts.NewEmail("juan");
+        var juan = await api.RegisterAsync("Juan", await api.InviteAsync(brian, brian.PersonalWorkspaceId, juanEmail), juanEmail);
+        var bank = (await juan.OpenAccountAsync("Interbank", 500m)).Id();
+        var juansMembership = $"{workspace}/members/{juan.UserId}";
+
+        async Task<JsonElement> PostAsync(TestAccount person, string url, object body)
+        {
+            var response = await person.Client.PostWithKeyAsync(url, body);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        // Juan owes 50 of a dinner and has 100 in a goal.
+        var group = $"{workspace}/shared-groups/{(await PostAsync(brian, $"{workspace}/shared-groups", new { name = "Depa", memberUserIds = new[] { juan.UserId } })).GetProperty("group").Id()}";
+        var dinner = new
+        {
+            description = "Cena", totalAmount = 100m, paidByUserId = brian.UserId, splitType = "equal",
+            participants = new[] { new { userId = brian.UserId }, new { userId = juan.UserId } }
+        };
+        await PostAsync(brian, $"{group}/expenses", dinner);
+        var goal = $"{workspace}/goals/{(await PostAsync(brian, $"{workspace}/goals", new { name = "Viaje", targetAmount = 1000m, participantUserIds = new[] { juan.UserId } })).Id()}";
+        await PostAsync(juan, $"{goal}/contributions", new { amount = 100m, accountId = bank });
+
+        // He is told what is missing. Brian, who administers, only that something is.
+        Assert.Equal("workspaces.member_has_pending", await Accounts.CodeOfAsync(await brian.Client.DeleteAsync(juansMembership)));
+        await PostAsync(juan, $"{goal}/withdrawals", new { amount = 100m, accountId = bank });
+        Assert.Equal("shared.leave_workspace.has_balance", await Accounts.CodeOfAsync(await juan.Client.DeleteAsync(juansMembership)));
+        var paid = await PostAsync(brian, $"{group}/settlements", new { fromUserId = juan.UserId, toUserId = brian.UserId, amount = 50m });
+        await PostAsync(juan, $"{goal}/contributions", new { amount = 100m, accountId = bank });
+        Assert.Equal("goals.leave_workspace.has_balance", await Accounts.CodeOfAsync(await juan.Client.DeleteAsync(juansMembership)));
+
+        // What stays in an archived goal is only withdrawn from the goal, so it keeps him too.
+        Assert.True((await brian.Client.PostAsync($"{goal}/archive", null)).IsSuccessStatusCode);
+        Assert.Equal("goals.leave_workspace.has_balance", await Accounts.CodeOfAsync(await juan.Client.DeleteAsync(juansMembership)));
+        await PostAsync(juan, $"{goal}/withdrawals", new { amount = 100m, accountId = bank });
+        Assert.Equal(HttpStatusCode.NoContent, (await juan.Client.DeleteAsync(juansMembership)).StatusCode);
+
+        // Out of the workspace, he cannot be given a debt he would neither see nor be able to pay.
+        Assert.Equal("shared.member.left_workspace", await Accounts.CodeOfAsync(await brian.Client.PostWithKeyAsync($"{group}/expenses", dinner)));
+        var payment = Assert.Single(paid.GetProperty("settlements").EnumerateArray()).Id();
+        Assert.Equal("shared.member.left_workspace", await Accounts.CodeOfAsync(await brian.Client.PostAsync($"{group}/settlements/{payment}/void", null)));
+        var detail = await brian.Client.GetFromJsonAsync<JsonElement>(group);
+        Assert.Equal("Brian", Assert.Single(detail.GetProperty("members").EnumerateArray()).GetProperty("displayName").GetString());
+        Assert.False(Assert.Single(detail.GetProperty("settlements").EnumerateArray()).GetProperty("canVoid").GetBoolean());
+    }
+
+    [Fact]
     public async Task Ownership_moves_to_another_member_and_the_former_owner_becomes_admin()
     {
         // A workspace made to be shared can change hands. The personal one cannot: the finances of its owner live there.

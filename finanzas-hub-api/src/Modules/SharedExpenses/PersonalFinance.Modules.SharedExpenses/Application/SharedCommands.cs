@@ -254,6 +254,12 @@ internal sealed class CreateSharedExpenseHandler(SharedGroupReader reader, ILedg
         }
 
         var expense = added.Value;
+        var names = await reader.MemberNamesAsync(cancellationToken);
+        if (!names.ContainsKey(expense.PaidByUserId) || expense.Shares.Any(share => !names.ContainsKey(share.UserId)))
+        {
+            return SharedErrors.SomeoneLeft;
+        }
+
         if (command.AccountId is { } accountId)
         {
             // Nobody writes in the ledger of someone else: the account can only be given by who paid.
@@ -285,7 +291,6 @@ internal sealed class CreateSharedExpenseHandler(SharedGroupReader reader, ILedg
             }
         });
 
-        var names = await reader.MemberNamesAsync(cancellationToken);
         notifier.Signal(group, userId);
         foreach (var share in expense.Shares.Where(share => share.UserId != userId && share.UserId != expense.PaidByUserId))
         {
@@ -554,6 +559,14 @@ internal sealed class VoidSettlementHandler(SharedGroupReader reader, ILedgerPos
         var (mine, theirs, other) = userId == settlement.FromUserId
             ? (settlement.FromOperationId, settlement.ToOperationId, settlement.ToUserId)
             : (settlement.ToOperationId, settlement.FromOperationId, settlement.FromUserId);
+
+        // Voiding brings the debt back, and who left the workspace could neither see it nor pay it.
+        var names = await reader.MemberNamesAsync(cancellationToken);
+        if (!names.ContainsKey(other))
+        {
+            return SharedErrors.SomeoneLeft;
+        }
+
         if (mine is { } operationId)
         {
             var undone = await ledger.VoidAsync(operationId, reason, cancellationToken);
@@ -572,7 +585,6 @@ internal sealed class VoidSettlementHandler(SharedGroupReader reader, ILedgerPos
             }
         }
 
-        var names = await reader.MemberNamesAsync(cancellationToken);
         await notifier.NotifyAsync(
             group, other, $"{SharedGroupReader.NameOf(names, userId)} anuló un pago de {SharedNotifier.Money(settlement.Amount, group.Currency)}",
             theirs is null

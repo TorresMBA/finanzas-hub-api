@@ -22,7 +22,7 @@ Relación confirmada: `User 1:N WorkspaceMembership N:1 Workspace`. Clave única
 | RevokeInvitation | Admin u Owner | id | Solo pendientes | — |
 | AcceptInvitation | Autenticado cuyo correo coincide | token | Vigente y no usada | Membresía activa; `MemberJoined` |
 | ChangeMemberRole | Admin u Owner | usuario, rol | No sobre uno mismo; no sobre el Owner; un Admin no concede Admin | Auditoría |
-| RemoveMember / LeaveWorkspace | Admin u Owner / el propio miembro | usuario | El Owner no puede salir sin transferir | Membresía `Removed`; `MemberRemoved` |
+| RemoveMember / LeaveWorkspace | Admin u Owner / el propio miembro | usuario | El Owner no puede salir sin transferir; nadie sale con deudas, por cobrar o por pagar, ni con dinero en una meta (`IMemberCommitments`, ADR-023) | Membresía `Removed`; `MemberRemoved` |
 | TransferOwnership | Owner | usuario | El destino debe ser miembro activo | Auditoría |
 | DeleteWorkspace | Owner | — | Nunca el personal; sin otro miembro activo; ningún módulo guarda datos de él (`IWorkspaceContents`, ADR-024) | Se borran membresías, invitaciones, categorías sugeridas y avisos; auditoría `workspaces.workspace.deleted` |
 | GetWorkspaceDeletion (query) | Miembro | — | Las mismas reglas que DeleteWorkspace | `canDelete` y el código de la regla que lo impide |
@@ -51,6 +51,12 @@ Cada espacio tiene un tipo (`kind`), que se elige al crearlo y no cambia:
 - **Negocio** y **Otros**: libros propios, que solo usa su dueño. `Join` e `InviteMember` fallan con `workspaces.kind_not_shareable`, y crear una meta o un grupo también (`IWorkspaceContext.RequireCollaboration()`). Un negocio siembra al configurarse un catálogo de categorías propio (`DefaultCatalog.For(kind)`).
 
 `WorkspaceAccess.GetActiveMembershipAsync` resuelve el libro: en un espacio Personal añade el espacio personal de la persona, y en uno Negocio u Otros deja el propio. El resto de la aplicación lo lee de `IBook`. `ActiveMembership.HasOwnBooks` hace que el ciclo de programados corra una vez por cada libro.
+
+## Salir con algo pendiente (ADR-023)
+
+Antes de quitar a un miembro, o de que salga, Workspaces pregunta a cada módulo que implementa `IMemberCommitments` (en `Contracts`): Goals y SharedExpenses. Quien sale recibe el motivo (`shared.leave_workspace.has_balance` o `goals.leave_workspace.has_balance`). Quien quita a otra persona solo sabe que tiene algo pendiente (`workspaces.member_has_pending`), porque el detalle es privado. Los roles se comprueban antes.
+
+Quien ya salió no puede recibir deudas: registrar un gasto con esa persona o anular un pago suyo responde `shared.member.left_workspace`, y deja de aparecer entre los miembros de sus grupos (salvo para quien tenga con ella una deuda anterior a esta regla, que así todavía se puede saldar). Si vuelve a entrar, recupera su lugar.
 
 ## Eliminar (ADR-024)
 
