@@ -2,7 +2,7 @@
 
 Tablero de avance. Se actualiza al empezar y al terminar cada fase. El alcance de cada una está en [phases.md](phases.md), junto con lo que se verificó al cerrarla; aquí solo va en qué punto está y qué quedó pendiente.
 
-Última actualización: 8-nov-2026.
+Última actualización: 29-dic-2026.
 
 | Fase | Contenido | Estado | Cerrada |
 |---|---|---|---|
@@ -80,6 +80,10 @@ Se retira `tools/backup.sh` y su paso en «Deploy prod». Mercury ya copia sus b
 
 Fase 14, porciones D y E del ADR-023, plantillas de WhatsApp aprobadas por Meta (y encender `WhatsApp:Enabled`), aplicar el idioma y el formato de fecha que la persona elige en Preferencias (hoy todo se formatea en es-PE), 2FA, cifrar las claves de Data Protection, y que el login no distinga una cuenta bloqueada de una que no existe.
 
+El orden, en tres versiones (1.1, 1.2 y 1.3), está aprobado en [plan-webapp.md](plan-webapp.md). De la 1.1 está hecha la salida bloqueada con deudas o fondos (29-dic-2026).
+
+El bot en Node (WhatsApp, Telegram, Discord) queda descartado de momento (29-dic-2026): el trabajo se centra en la webapp.
+
 ## Mejoras fuera de fase
 
 | Mejora | Fecha | Qué hace |
@@ -96,7 +100,7 @@ Empezado el 21-oct-2026, antes de la fase 14. Plan en cinco porciones, y una sex
 | A | Tipo de espacio (Personal, Negocio, Otros), libros propios en Negocio y Otros, colaboración solo en Personal | ✅ backend (21-oct-2026, migración `AddWorkspaceKinds`, `IPersonalSpace` → `IBook`). Adelantado de E: elegir el tipo al crear el espacio, el tipo junto al nombre y sin miembros ni invitaciones en Negocio u Otros, y Metas y Gastos compartidos ocultos en el menú y protegidos por ruta (`collaborationGuard`) |
 | B | Transferencia entre libros | ✅ (24-oct-2026, migración `AddBookTransfers`). Una pata `Transfer` de un asiento en cada libro, enlazadas por `counterpart_operation_id`; anular una anula la otra. `POST W/book-transfers` y «Libro que recibe» en el formulario de transferencia. Pendiente: sin comisión entre libros, y sin patrimonio consolidado de todos los libros |
 | C | Metas y Gastos compartidos de todos los círculos en una vista (`/me/goals`, `/me/shared-groups`) | ❌ descartada (8-nov-2026). Se probó y no se quiere: un espacio Personal nuevo mostraba las metas y los grupos de los demás. Metas y Gastos compartidos son del espacio abierto, solo en uno de tipo Personal: ocultos en el menú y protegidos por ruta (`collaborationGuard`) en Negocio u Otros, donde la API rechaza también listarlos (`workspaces.kind_not_shareable`) |
-| D | Invitación sin elegir espacio, gestión del círculo y salida bloqueada con deudas o fondos | ⏳ En la 1.1 |
+| D | Invitación sin elegir espacio, gestión del círculo y salida bloqueada con deudas o fondos | 🚧 Hecho: la salida bloqueada (29-dic-2026, sin migración). Falta el resto, en la 1.1 |
 | E | Frontend de tipos y transferencias | 🚧 Hecho: tipo al crear, tipo junto al nombre, menú según el tipo, eliminar (F) y la transferencia entre libros (B). Falta lo de D, en la 1.1 |
 | F | Eliminar lo que nunca se usó (ADR-024): espacios, grupos, metas, cuentas, categorías, tags y programados, con `canDelete` en las respuestas y «Eliminar» en pantalla solo cuando se puede | ✅ (24-oct-2026, sin migración). Pendiente: la carrera entre módulos sin clave foránea (crear un programado sobre una cuenta en el mismo instante en que se borra) se acepta; las importaciones y las inversiones no tienen «Eliminar» propio, siguen con descartar y cerrar |
 

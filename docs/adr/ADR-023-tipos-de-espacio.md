@@ -28,7 +28,9 @@ El espacio sigue siendo la unidad y las rutas no cambian. Cada espacio tiene un 
 
 **Metas y Gastos compartidos** son del espacio abierto, y solo existen en uno de tipo Personal: cada círculo tiene los suyos, y un espacio nuevo empieza sin ninguno. En un Negocio u Otros no aparecen en el menú y la API rechaza crearlos y listarlos (`workspaces.kind_not_shareable`). Se probó (8-nov-2026) mostrar los de todos los círculos en una sola vista, sin depender del espacio elegido, y se descartó: un espacio Personal recién creado enseñaba las metas y los grupos de los otros. Al aceptar una invitación se entra como persona: no hay que elegir espacio, porque todos los espacios Personal de alguien comparten sus libros.
 
-**Salir de un círculo**, o que su dueño o un Admin saque a alguien, no se permite mientras la persona deba o le deban algo en un grupo, tenga un gasto compartido sin liquidar o tenga dinero en una meta activa del círculo.
+**Salir de un círculo**, o que su dueño o un Admin saque a alguien, no se permite mientras la persona deba o le deban algo en un grupo, tenga un gasto compartido sin liquidar o tenga dinero en una meta del círculo, también si está archivada: lo que queda en el fondo solo se retira desde la meta.
+
+Aplicado el 29-dic-2026 con el puerto `IMemberCommitments` de Workspaces. No se bloquea la carrera entre salir y que otro registre un gasto en el mismo instante, ni que alguien anule desde Transacciones, ya fuera, un gasto pagado con una meta: el dinero vuelve a la meta y se recupera al ser invitado de nuevo.
 
 ## Alternativas consideradas
 

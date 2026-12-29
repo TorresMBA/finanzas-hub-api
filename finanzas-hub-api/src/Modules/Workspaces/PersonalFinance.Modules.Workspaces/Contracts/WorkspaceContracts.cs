@@ -13,6 +13,16 @@ public sealed record ActiveMembership(
 /// <summary>Someone who belongs to a workspace, as another member may know them: who they are, nothing about their money.</summary>
 public sealed record WorkspaceMember(Guid UserId, string DisplayName);
 
+/// <summary>
+/// What someone still has open with the others in a workspace, asked before they leave it or are taken out (ADR-023):
+/// once out they could no longer reach it. Every module where members share money implements it.
+/// </summary>
+public interface IMemberCommitments
+{
+    /// <summary>What the person has to sort out first, told to themselves; null when nothing keeps them.</summary>
+    Task<Error?> FindPendingAsync(Guid workspaceId, Guid userId, CancellationToken cancellationToken);
+}
+
 /// <summary>Who belongs where. It says nothing about anybody's money.</summary>
 public interface IWorkspaceDirectory
 {

@@ -4,6 +4,7 @@ using PersonalFinance.BuildingBlocks.Application.Security;
 using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Modules.Identity.Contracts;
 using PersonalFinance.Modules.Workspaces.Application.Abstractions;
+using PersonalFinance.Modules.Workspaces.Contracts;
 using PersonalFinance.Modules.Workspaces.Domain;
 
 namespace PersonalFinance.Modules.Workspaces.Application.Members;
@@ -69,12 +70,20 @@ internal sealed class ChangeMemberRoleHandler(IWorkspacesDb db, IWorkspaceContex
     }
 }
 
-/// <summary>Removes a member. When the target is the caller, the caller leaves the workspace.</summary>
+/// <summary>
+/// Removes a member. When the target is the caller, the caller leaves the workspace. Nobody goes while they owe, are
+/// owed or have money in a goal of the workspace (ADR-023).
+/// </summary>
 public sealed record RemoveMemberCommand(Guid UserId) : ICommand<Unit>;
 
-internal sealed class RemoveMemberHandler(IWorkspacesDb db, IWorkspaceContext context, ICurrentUser currentUser, IAuditLog audit, IClock clock)
+internal sealed class RemoveMemberHandler(
+    IWorkspacesDb db, IWorkspaceContext context, ICurrentUser currentUser, IEnumerable<IMemberCommitments> commitments, IAuditLog audit, IClock clock)
     : ICommandHandler<RemoveMemberCommand, Unit>
 {
+    /// <summary>All that whoever removes someone else learns: whether it is a debt or a goal is that person's business.</summary>
+    private static readonly Error MemberHasPending =
+        Error.BusinessRule("workspaces.member_has_pending", "That person still has something to settle in the workspace. They have to sort it out first.");
+
     public async Task<Result<Unit>> HandleAsync(RemoveMemberCommand command, CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not { } actor || await db.CurrentAsync(context, cancellationToken) is not { } workspace)
@@ -86,6 +95,15 @@ internal sealed class RemoveMemberHandler(IWorkspacesDb db, IWorkspaceContext co
         if (removed.IsFailure)
         {
             return removed.Error;
+        }
+
+        // After the roles, so that who may not remove anybody learns nothing. A failure rolls the removal back.
+        foreach (var module in commitments)
+        {
+            if (await module.FindPendingAsync(workspace.Id, command.UserId, cancellationToken) is { } pending)
+            {
+                return actor == command.UserId ? pending : MemberHasPending;
+            }
         }
 
         audit.Record(new AuditEntry("workspaces", actor == command.UserId ? "workspaces.member.left" : "workspaces.member.removed", "membership", command.UserId));

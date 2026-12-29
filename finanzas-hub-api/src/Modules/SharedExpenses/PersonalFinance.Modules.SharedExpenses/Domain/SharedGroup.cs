@@ -334,6 +334,11 @@ public sealed class SharedGroup : AggregateRoot
 
     public bool HasPendingDebts => _expenses.Any(expense => expense.Status is SharedExpenseStatus.Pending or SharedExpenseStatus.PartiallyPaid);
 
+    /// <summary>Whether this person still owes a part of an expense, or is still owed one they paid.</summary>
+    public bool HasUnsettled(Guid userId) =>
+        _expenses.Any(expense => !expense.IsCancelled
+            && ((expense.PaidByUserId == userId && expense.Status != SharedExpenseStatus.Settled) || (expense.ShareOf(userId)?.Pending ?? 0m) > 0));
+
     public Result AddMember(Guid actorUserId, Guid userId, DateTimeOffset now)
     {
         if (!IsAdmin(actorUserId))
@@ -382,9 +387,7 @@ public sealed class SharedGroup : AggregateRoot
             return Error.BusinessRule("shared.admin_cannot_leave", "Who created the group does not leave it: they archive it.");
         }
 
-        var involved = _expenses.Any(expense => !expense.IsCancelled
-            && ((expense.PaidByUserId == userId && expense.Status != SharedExpenseStatus.Settled) || (expense.ShareOf(userId)?.Pending ?? 0m) > 0));
-        if (involved)
+        if (HasUnsettled(userId))
         {
             return Error.BusinessRule("shared.member.has_balance", "That person still owes or is owed in the group. It has to be settled first.");
         }

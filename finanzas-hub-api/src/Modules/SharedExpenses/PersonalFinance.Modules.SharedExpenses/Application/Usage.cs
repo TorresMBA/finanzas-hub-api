@@ -1,12 +1,28 @@
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.BuildingBlocks.Application.Abstractions;
+using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Modules.SharedExpenses.Application.Abstractions;
+using PersonalFinance.Modules.Workspaces.Contracts;
 
 namespace PersonalFinance.Modules.SharedExpenses.Application;
 
-/// <summary>Whether a workspace has shared groups, archived ones included, asked before deleting it (ADR-024).</summary>
-internal sealed class SharedExpensesUsage(ISharedExpensesDb db) : IWorkspaceContents
+/// <summary>
+/// Whether a workspace has shared groups, archived ones included, asked before deleting it (ADR-024), and whether
+/// someone still owes or is owed in one of them, asked before they leave it (ADR-023).
+/// </summary>
+internal sealed class SharedExpensesUsage(ISharedExpensesDb db) : IWorkspaceContents, IMemberCommitments
 {
+    private static readonly Error UnsettledExpenses =
+        Error.BusinessRule("shared.leave_workspace.has_balance", "You still owe or are owed in a shared group of this workspace. Settle it before leaving.");
+
+    public async Task<Error?> FindPendingAsync(Guid workspaceId, Guid userId, CancellationToken cancellationToken)
+    {
+        var groups = await db.SharedGroups.IgnoreQueryFilters().AsNoTracking()
+            .Where(group => group.WorkspaceId == workspaceId && group.Members.Any(member => member.UserId == userId))
+            .ToListAsync(cancellationToken);
+        return groups.Any(group => group.HasUnsettled(userId)) ? UnsettledExpenses : null;
+    }
+
     public Task<bool> HasDataAsync(Guid workspaceId, CancellationToken cancellationToken) =>
         db.SharedGroups.IgnoreQueryFilters().AnyAsync(group => group.WorkspaceId == workspaceId, cancellationToken);
 
