@@ -8,6 +8,18 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 - Nadie sale de un espacio, ni lo sacan, mientras deba o le deban en un gasto compartido o tenga dinero en una meta. Antes la deuda quedaba abierta sin que esa persona pudiera verla ni pagarla. Tampoco se puede cargar un gasto a quien ya salió ni anular un pago suyo.
 
+## [1.0.4] - 2026-12-29
+
+API y Worker. La web sigue en 1.0.2. Sin cambios de comportamiento.
+
+### Seguridad
+
+- Paquetes de .NET de la 10.0.13 a la 10.0.16, por dos vulnerabilidades de denegación de servicio de ASP.NET Core: CVE-2026-133289 (alta) y CVE-2026-136581 (moderada).
+
+### Configuración (para quien despliega)
+
+- El arreglo también está en el runtime de la imagen base. Antes de construir, actualízala en el servidor con `docker pull mcr.microsoft.com/dotnet/aspnet:10.0` y comprueba después del despliegue que `docker exec finanzas-hub-api-<env> dotnet --list-runtimes` dice 10.0.16 o posterior.
+
 ## [1.0.3] - 2026-11-08
 
 Solo la API (el pipeline). La web sigue en 1.0.2.
@@ -86,7 +98,8 @@ Primera versión para producción: las fases 0 a 13 del [plan](docs/roadmap/phas
 - Prod necesita `/srv/mercury/apps/prod/finanzas-hub-backup.env` (ya no desde la 1.0.3).
 - Las cookies de sesión anteriores a esta versión dejan de valer: cada persona vuelve a iniciar sesión una vez.
 
-[Sin publicar]: https://github.com/TorresMBA/finanzas-hub-api/compare/v1.0.3...HEAD
+[Sin publicar]: https://github.com/TorresMBA/finanzas-hub-api/compare/v1.0.4...HEAD
+[1.0.4]: https://github.com/TorresMBA/finanzas-hub-api/releases/tag/v1.0.4
 [1.0.3]: https://github.com/TorresMBA/finanzas-hub-api/releases/tag/v1.0.3
 [1.0.2]: https://github.com/TorresMBA/finanzas-hub-api/releases/tag/v1.0.2
 [1.0.1]: https://github.com/TorresMBA/finanzas-hub-web/releases/tag/v1.0.1

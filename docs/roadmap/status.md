@@ -66,6 +66,10 @@ En ese build los tests de integración ya corrieron en el CI (118 en verde). Los
 
 Se retira `tools/backup.sh` y su paso en «Deploy prod». Mercury ya copia sus bases a diario con `mercury-backup.timer`: un segundo mecanismo era redundante, y exigía `finanzas-hub-backup.env` para desplegar prod. El pipeline deja de pedirlo.
 
+### 1.0.4 (29-dic-2026, solo la API)
+
+Paquetes de .NET a la 10.0.16 por dos vulnerabilidades de denegación de servicio (CVE-2026-133289 y CVE-2026-136581). El arreglo exige también que la imagen base del servidor traiga el runtime 10.0.16 ([CHANGELOG.md](../../CHANGELOG.md)). En local, los 314 tests del backend en verde.
+
 ### Lo que falta para dar la 1.0 por buena en Mercury
 
 | Pendiente | Cómo |
