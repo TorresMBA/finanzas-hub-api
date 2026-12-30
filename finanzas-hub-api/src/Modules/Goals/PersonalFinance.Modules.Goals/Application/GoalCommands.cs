@@ -64,12 +64,12 @@ internal sealed class CreateGoalHandler(IGoalsDb db, GoalReader reader, GoalNoti
         }
 
         var currency = (command.Currency ?? reader.BaseCurrency)?.Trim().ToUpperInvariant();
-        if (currency is not { Length: 3 })
+        if (BuildingBlocks.Domain.Currency.From(currency).IsFailure)
         {
             return Error.Validation("goals.currency_invalid", "State the currency of the goal with its three-letter code.");
         }
 
-        var created = Goal.Create(workspaceId, userId, command.Name, command.TargetAmount, currency, command.TargetDate, clock.UtcNow);
+        var created = Goal.Create(workspaceId, userId, command.Name, command.TargetAmount, currency!, command.TargetDate, clock.UtcNow);
         if (created.IsFailure)
         {
             return created.Error;
@@ -264,11 +264,13 @@ internal sealed class ContributeToGoalHandler(IGoalsDb db, GoalReader reader, IL
 public sealed record WithdrawFromGoalCommand(Guid GoalId, decimal Amount, Guid ToAccountId, DateOnly? OccurredOn, string IdempotencyKey)
     : ICommand<GoalResponse>, IIdempotentCommand;
 
-internal sealed class WithdrawFromGoalHandler(GoalReader reader, ILedgerPosting ledger, GoalNotifier notifier, IAuditLog audit, IClock clock)
+internal sealed class WithdrawFromGoalHandler(GoalReader reader, ILedgerPosting ledger, GoalNotifier notifier, IRowLock rows, IAuditLog audit, IClock clock)
     : ICommandHandler<WithdrawFromGoalCommand, GoalResponse>
 {
     public async Task<Result<GoalResponse>> HandleAsync(WithdrawFromGoalCommand command, CancellationToken cancellationToken)
     {
+        // Locked before reading: two at once would each count on the same money.
+        await rows.LockAsync<Goal>(command.GoalId, cancellationToken);
         if (reader.Owner is not var (_, userId) || await reader.FindAsync(command.GoalId, cancellationToken) is not { } goal)
         {
             return GoalErrors.NotFound;
@@ -306,11 +308,13 @@ internal sealed class WithdrawFromGoalHandler(GoalReader reader, ILedgerPosting 
 /// </summary>
 public sealed record VoidGoalContributionCommand(Guid GoalId, Guid ContributionId) : ICommand<GoalResponse>;
 
-internal sealed class VoidGoalContributionHandler(GoalReader reader, ILedgerPosting ledger, GoalNotifier notifier, IAuditLog audit, IClock clock)
+internal sealed class VoidGoalContributionHandler(GoalReader reader, ILedgerPosting ledger, GoalNotifier notifier, IRowLock rows, IAuditLog audit, IClock clock)
     : ICommandHandler<VoidGoalContributionCommand, GoalResponse>
 {
     public async Task<Result<GoalResponse>> HandleAsync(VoidGoalContributionCommand command, CancellationToken cancellationToken)
     {
+        // Locked before reading: two at once would each count on the same money.
+        await rows.LockAsync<Goal>(command.GoalId, cancellationToken);
         if (reader.Owner is not var (_, userId) || await reader.FindAsync(command.GoalId, cancellationToken) is not { } goal)
         {
             return GoalErrors.NotFound;
@@ -353,11 +357,13 @@ public sealed record SpendFromGoalCommand(
 /// pays (a transfer, as any withdrawal) and the expense is registered there. Putting money aside was not an expense;
 /// spending it is, in the month it is spent, marked as paid with the goal.
 /// </summary>
-internal sealed class SpendFromGoalHandler(GoalReader reader, ILedgerPosting ledger, GoalNotifier notifier, IAuditLog audit, IClock clock)
+internal sealed class SpendFromGoalHandler(GoalReader reader, ILedgerPosting ledger, GoalNotifier notifier, IRowLock rows, IAuditLog audit, IClock clock)
     : ICommandHandler<SpendFromGoalCommand, GoalResponse>
 {
     public async Task<Result<GoalResponse>> HandleAsync(SpendFromGoalCommand command, CancellationToken cancellationToken)
     {
+        // Locked before reading: two at once would each count on the same money.
+        await rows.LockAsync<Goal>(command.GoalId, cancellationToken);
         if (reader.Owner is not var (_, userId) || await reader.FindAsync(command.GoalId, cancellationToken) is not { } goal)
         {
             return GoalErrors.NotFound;

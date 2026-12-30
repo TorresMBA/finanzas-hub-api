@@ -264,7 +264,7 @@ public sealed class RecurringRule : AggregateRoot, IOwned
     public bool IsUnused => _occurrences.All(occurrence => occurrence.OperationId is null);
 
     /// <summary>Stops it for good: the dates after today are gone, what was registered stays.</summary>
-    public Result End(DateOnly today)
+    public Result End(DateOnly today, DateTimeOffset now)
     {
         if (Status == RuleStatus.Ended)
         {
@@ -275,8 +275,12 @@ public sealed class RecurringRule : AggregateRoot, IOwned
         PauseReason = null;
         if (EndsOn is null || EndsOn > today)
         {
-            // A rule that never started keeps a valid period by ending on its first day.
+            // A rule that never started keeps a valid period by ending on its first day, which is skipped so it is never due.
             EndsOn = today < StartsOn ? StartsOn : today;
+            if (today < StartsOn && OccurrenceOn(StartsOn) is null)
+            {
+                _occurrences.Add(new Occurrence(StartsOn, OccurrenceStatus.Skipped, null, 0m, now));
+            }
         }
 
         return Result.Success();

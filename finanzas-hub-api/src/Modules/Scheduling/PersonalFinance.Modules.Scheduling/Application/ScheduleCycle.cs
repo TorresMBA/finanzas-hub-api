@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using PersonalFinance.BuildingBlocks.Application;
 using PersonalFinance.BuildingBlocks.Application.Messaging;
 using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Modules.Ledger.Contracts;
@@ -110,7 +111,7 @@ internal sealed class RunScheduleHandler(
 
     private static string Money(decimal amount, string currency) => $"{currency} {amount.ToString("N2", CultureInfo.InvariantCulture)}";
 
-    private static string Day(DateOnly date) => date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+    private static string Day(DateOnly date) => SpanishDates.Long(date);
 
     private static string When(DateOnly date, DateOnly today) =>
         date == today ? "hoy" : date == today.AddDays(1) ? "mañana" : $"el {Day(date)}";

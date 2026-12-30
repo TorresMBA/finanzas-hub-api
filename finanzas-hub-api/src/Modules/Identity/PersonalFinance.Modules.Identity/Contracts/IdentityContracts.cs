@@ -24,6 +24,12 @@ public sealed record NewUser(Guid Id, string Email, string DisplayName, string? 
 /// </summary>
 public interface IPostRegistrationStep
 {
+    /// <summary>
+    /// Whether the invitation can be used with that email. Asked before anything about the account is looked at: who holds
+    /// no invitation must not learn from the answer which emails are registered.
+    /// </summary>
+    Task<Result> CheckInvitationAsync(string token, string email, CancellationToken cancellationToken);
+
     /// <returns>The workspace the new user should open on.</returns>
     Task<Result<Guid>> OnRegisteredAsync(NewUser user, CancellationToken cancellationToken);
 }

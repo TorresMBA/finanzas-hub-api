@@ -479,6 +479,19 @@ public class LedgerTransfersTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Edits_at_the_same_time_take_turns_and_charge_the_fee_once()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var (from, to) = ((await brian.OpenAccountAsync("BCP", 1000m)).Id(), (await brian.OpenAccountAsync("Interbank", 0m)).Id());
+        var transfer = (await brian.TransferAsync(from, to, 100m)).Id();
+
+        var edits = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => brian.EditTransferAsync(transfer, from, to, 200m, fee: 5m)));
+
+        Assert.All(edits, edit => Assert.Equal(HttpStatusCode.OK, edit.StatusCode));
+        Assert.Equal((795m, 200m), (await brian.BalanceAsync(from), await brian.BalanceAsync(to)));
+    }
+
+    [Fact]
     public async Task Nobody_moves_money_through_or_reads_the_figures_of_another_member()
     {
         var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");

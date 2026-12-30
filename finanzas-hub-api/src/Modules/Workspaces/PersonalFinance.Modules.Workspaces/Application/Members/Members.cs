@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using PersonalFinance.BuildingBlocks.Application.Abstractions;
 using PersonalFinance.BuildingBlocks.Application.Messaging;
 using PersonalFinance.BuildingBlocks.Application.Security;
@@ -105,6 +106,12 @@ internal sealed class RemoveMemberHandler(
                 return actor == command.UserId ? pending : MemberHasPending;
             }
         }
+
+        // Who invites sees the link: left open, one of those invitations could bring them back in with another email.
+        var invitations = await db.Invitations
+            .Where(row => row.WorkspaceId == workspace.Id && row.InvitedByUserId == command.UserId && row.Status == InvitationStatus.Pending)
+            .ToListAsync(cancellationToken);
+        invitations.ForEach(invitation => invitation.Revoke());
 
         audit.Record(new AuditEntry("workspaces", actor == command.UserId ? "workspaces.member.left" : "workspaces.member.removed", "membership", command.UserId));
         return Unit.Value;

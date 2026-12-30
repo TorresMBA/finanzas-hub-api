@@ -27,6 +27,15 @@ internal sealed class RegisterUserHandler(
             return IdentityErrors.InvitationRequired;
         }
 
+        if (hasInvitation)
+        {
+            var invited = await afterRegistration.CheckInvitationAsync(command.InvitationToken!, command.Email, cancellationToken);
+            if (invited.IsFailure)
+            {
+                return invited.Error;
+            }
+        }
+
         var created = User.Create(command.Email, command.DisplayName, clock.UtcNow);
         if (created.IsFailure)
         {

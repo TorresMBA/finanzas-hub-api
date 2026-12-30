@@ -51,7 +51,10 @@ internal sealed class AppLinks(IOptions<FrontendOptions> options) : IAppLinks
 internal sealed class EmailQueue(AppDbContext db, IClock clock) : IEmailSender
 {
     public void Queue(EmailMessage message) =>
-        db.OutgoingEmails.Add(OutgoingEmail.Create(message.To, message.Subject, message.Body, clock.UtcNow, message.NotBefore));
+        db.OutgoingEmails.Add(OutgoingEmail.Create(message.To, OneLine(message.Subject), message.Body, clock.UtcNow, message.NotBefore));
+
+    /// <summary>A subject may carry names people wrote; a line break in one would make the email impossible to send.</summary>
+    private static string OneLine(string subject) => string.Concat(subject.Select(character => char.IsControl(character) ? ' ' : character));
 }
 
 /// <summary>Sends what is waiting in the email queue. Called by a Worker job.</summary>
@@ -91,7 +94,8 @@ internal sealed class EmailDispatcher(AppDbContext db, IOptions<EmailOptions> op
                 email.MarkSent(clock.UtcNow);
                 sent++;
             }
-            catch (Exception exception) when (exception is SmtpException or IOException or InvalidOperationException)
+            // Whatever is wrong with one email, a malformed address included, is its own failure: it never holds back the others.
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 email.MarkFailed(exception.Message, clock.UtcNow);
                 logger.LogWarning(exception, "Email {EmailId} could not be sent (attempt {Attempt})", email.Id, email.Attempts);

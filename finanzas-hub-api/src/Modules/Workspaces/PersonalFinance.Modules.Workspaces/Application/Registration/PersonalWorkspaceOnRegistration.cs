@@ -15,6 +15,9 @@ internal sealed class PersonalWorkspaceOnRegistration(IWorkspacesDb db, Invitati
 {
     public const string PersonalWorkspaceName = "Personal";
 
+    public Task<Result> CheckInvitationAsync(string token, string email, CancellationToken cancellationToken) =>
+        acceptance.CheckAsync(token, email, cancellationToken);
+
     public async Task<Result<Guid>> OnRegisteredAsync(NewUser user, CancellationToken cancellationToken)
     {
         var created = Workspace.Create(PersonalWorkspaceName, user.Id, clock.UtcNow, isPersonal: true);

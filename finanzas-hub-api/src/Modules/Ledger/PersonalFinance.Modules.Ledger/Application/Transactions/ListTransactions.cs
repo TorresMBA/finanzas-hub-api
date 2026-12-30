@@ -64,6 +64,11 @@ internal sealed class ListTransactionsHandler(
             return Error.Validation("ledger.cursor_invalid", "The cursor is not valid. Start again from the first page.");
         }
 
+        if (query.From > query.To)
+        {
+            return Error.Validation("ledger.period_invalid", "The period ends before it starts.");
+        }
+
         // No owner condition here on purpose: the context's global filter already limits operations to the current person.
         var operations = db.Operations.AsNoTracking();
         operations = query.Status is { } status

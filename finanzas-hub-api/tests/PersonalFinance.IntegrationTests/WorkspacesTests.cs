@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalFinance.Infrastructure.Email;
 using PersonalFinance.Infrastructure.Persistence;
+using PersonalFinance.Infrastructure.Platform;
 using PersonalFinance.IntegrationTests.Support;
 
 namespace PersonalFinance.IntegrationTests;
@@ -304,6 +305,14 @@ public class WorkspacesTests(ApiFixture api)
     public async Task Queued_emails_are_delivered_once_and_their_body_is_erased()
     {
         var brian = await api.RegisterAsync("Brian");
+
+        // One that cannot be sent, older than the rest, fails on its own and the others go out.
+        await api.ExecuteAsync(async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            db.OutgoingEmails.Add(OutgoingEmail.Create("ana..b@example.com", "Hola", "Hola", DateTimeOffset.UtcNow.AddYears(-1), null));
+            return await db.SaveChangesAsync();
+        });
 
         // Other tests queue emails too and a pass sends one batch, so drain the queue.
         var sent = 0;

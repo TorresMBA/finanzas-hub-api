@@ -191,6 +191,14 @@ internal static class InvitationErrors
 /// <summary>Shared by accepting while signed in and by registering from an invitation link.</summary>
 internal sealed class InvitationAcceptance(IWorkspacesDb db, IAuditLog audit, IClock clock)
 {
+    public async Task<Result> CheckAsync(string token, string userEmail, CancellationToken cancellationToken)
+    {
+        var hash = Invitation.HashToken(token);
+        return await db.Invitations.AsNoTracking().SingleOrDefaultAsync(row => row.TokenHash == hash, cancellationToken) is { } invitation
+            ? invitation.CanBeAcceptedBy(userEmail, clock.UtcNow)
+            : InvitationErrors.NotFound;
+    }
+
     public async Task<Result<Invitation>> AcceptAsync(string token, Guid userId, string userEmail, CancellationToken cancellationToken)
     {
         var hash = Invitation.HashToken(token);

@@ -42,4 +42,17 @@ public class HoldingTests
         var all = etf.Withdraw(Guid.NewGuid(), 750m, null, Start.AddDays(52), Guid.NewGuid(), Now).Value;
         Assert.Equal((650m, 100m, true, 0m), (all.Capital, all.Realized, etf.IsClosed, etf.Quantity));
     }
+
+    [Fact]
+    public void A_redemption_is_not_dated_before_money_that_came_in_later()
+    {
+        var fund = Open(InvestmentType.MutualFund);
+        fund.Contribute(Guid.NewGuid(), 1_000m, null, Start, Guid.NewGuid(), Now);
+        fund.Contribute(Guid.NewGuid(), 500m, null, Start.AddDays(60), Guid.NewGuid(), Now);
+
+        // It used to take all it was worth that day, close the fund and leave the 500 inside.
+        Assert.Equal("investments.withdrawal_before_movement", fund.Withdraw(Guid.NewGuid(), 1_000m, null, Start.AddDays(30), Guid.NewGuid(), Now).Error.Code);
+        Assert.Equal((false, 1_500m), (fund.IsClosed, fund.Capital));
+        Assert.True(fund.Withdraw(Guid.NewGuid(), 1_000m, null, Start.AddDays(60), Guid.NewGuid(), Now).IsSuccess);
+    }
 }
