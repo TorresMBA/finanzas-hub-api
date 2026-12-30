@@ -4,6 +4,14 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.1.1] - 2026-12-30
+
+Solo la web; la API y el Worker siguen en 1.1.0.
+
+### Corregido
+
+- El build de Jenkins paraba en `npm ci`: a `package-lock.json` le faltaban tres entradas que exige el npm 10 del agente y que el npm 11 local pasa por alto. Tras cambiar dependencias, se comprueba con `npx npm@10 ci --dry-run`.
+
 ## [1.1.0] - 2026-12-29
 
 API, Worker y web. Trae una migración.
