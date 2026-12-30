@@ -14672,6 +14672,45 @@
           }
         }
       },
+      "OpenedAccountResponse": {
+        "required": [
+          "accountId",
+          "name",
+          "currency",
+          "amount",
+          "convertedAmount"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "convertedAmount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "OpenHoldingRequest": {
         "required": [
           "type",
@@ -14865,6 +14904,67 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "PeriodBalancesResponse": {
+        "required": [
+          "currency",
+          "start",
+          "opened",
+          "other",
+          "end",
+          "openedAccounts",
+          "missingRates"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "start": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "opened": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "other": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "end": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "openedAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenedAccountResponse"
+            }
+          },
+          "missingRates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -16851,7 +16951,8 @@
           "items",
           "nextCursor",
           "totals",
-          "baseTotals"
+          "baseTotals",
+          "balances"
         ],
         "type": "object",
         "properties": {
@@ -16880,6 +16981,16 @@
               },
               {
                 "$ref": "#/components/schemas/BaseTotalsResponse"
+              }
+            ]
+          },
+          "balances": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeriodBalancesResponse"
               }
             ]
           }

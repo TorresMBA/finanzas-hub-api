@@ -23,7 +23,7 @@ Son comprobaciones en Mercury, no código.
 | # | Qué | Por qué | Tamaño |
 |---|---|---|---|
 | 1 | No poder salir de un espacio, ni ser sacado, con deudas o dinero en una meta (porción D del ADR-023) | **Hecho** (29-dic-2026). Antes alguien podía irse y dejar deudas abiertas | M |
-| 2 | Aclarar el saldo inicial en Transacciones | Lo pidieron los clientes: con una cuenta recién abierta, Ingresos sale en 0 y el neto en negativo. Ver decisión 1 | M |
+| 2 | Aclarar el saldo inicial en Transacciones | **Hecho** (29-dic-2026). Lo pidieron los clientes: con una cuenta recién abierta, Ingresos sale en 0 y el neto en negativo. Ver decisión 1 | M |
 | 3 | Aplicar el formato de fecha y la región elegidos en Preferencias | La pantalla los guarda, pero todo se muestra en `es-PE`. Un solo lugar para formatear fechas y números, en `shared/ui`. No incluye traducir la aplicación: la opción «English» cambia solo los formatos y su texto debe decirlo | M |
 | 4 | Editar una transferencia | Hoy se anula y se registra de nuevo. Primero dentro de un libro; entre libros sigue como está | M |
 | 5 | Editar un gasto compartido mientras nadie lo haya pagado | Hoy se cancela y se registra de nuevo. Si quien pagó lo llevó a su cuenta, ese movimiento cambia con él | M |
