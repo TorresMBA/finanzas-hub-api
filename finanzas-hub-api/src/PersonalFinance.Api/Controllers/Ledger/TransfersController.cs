@@ -9,7 +9,7 @@ using PersonalFinance.Modules.Ledger.Domain;
 
 namespace PersonalFinance.Api.Controllers.Ledger;
 
-public sealed class PostTransferRequest
+public abstract class TransferRequest
 {
     [Required]
     public Guid? FromAccountId { get; init; }
@@ -41,6 +41,11 @@ public sealed class PostTransferRequest
     public decimal? Fee { get; init; }
 }
 
+public sealed class PostTransferRequest : TransferRequest;
+
+/// <summary>The transfer as it should be. A fee left out is a transfer without one: the one it had is voided.</summary>
+public sealed class EditTransferRequest : TransferRequest;
+
 /// <summary>Money moving between two accounts of the signed-in person. It is listed, read and voided as a transaction.</summary>
 [Tags("Ledger")]
 [Route("api/v1/workspaces/{workspaceId:guid}/transfers")]
@@ -70,6 +75,26 @@ public sealed class TransfersController : ApiControllerBase
             await handler.HandleAsync(command, cancellationToken),
             transfer => Created($"/api/v1/workspaces/{workspaceId}/transactions/{transfer.Id}", transfer));
     }
+
+    /// <summary>
+    /// Replaces what a transfer says: accounts, amounts, date, texts and fee. The audit trail keeps both versions. One between
+    /// two books, or that another part of the application registered, is not edited.
+    /// </summary>
+    [HttpPatch("{transferId:guid}", Name = "EditTransfer")]
+    [ProducesResponseType<TransactionResponse>(StatusCodes.Status200OK)]
+    [Problem(StatusCodes.Status400BadRequest)]
+    [Problem(StatusCodes.Status409Conflict)]
+    [Problem(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Edit(
+        Guid workspaceId, Guid transferId, EditTransferRequest request, [FromServices] ICommandHandler<EditTransferCommand, TransactionResponse> handler,
+        CancellationToken cancellationToken) =>
+        ToActionResult(
+            await handler.HandleAsync(
+                new EditTransferCommand(
+                    transferId, request.FromAccountId!.Value, request.ToAccountId!.Value, request.Amount!.Value, request.DestinationAmount,
+                    request.OccurredOn!.Value, request.Description, request.Note, request.Fee),
+                cancellationToken),
+            Ok);
 }
 
 public sealed class PostBookTransferRequest

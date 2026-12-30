@@ -181,7 +181,7 @@ internal sealed class VoidTransactionHandler(ILedgerDb db, TransactionReader rea
         if (wasEffective)
         {
             operation.Announce(LedgerOperationChange.Voided);
-            await VoidFeesAsync(operation, command.Reason, cancellationToken);
+            await VoidFeeAsync(operation, command.Reason, cancellationToken);
             await VoidCounterpartAsync(operation, command.Reason, cancellationToken);
         }
 
@@ -219,28 +219,16 @@ internal sealed class VoidTransactionHandler(ILedgerDb db, TransactionReader rea
     }
 
     /// <summary>The fee the bank charged for a transfer goes with it: voiding the transfer voids the fee.</summary>
-    private async Task VoidFeesAsync(Operation transfer, string? reason, CancellationToken cancellationToken)
+    private async Task VoidFeeAsync(Operation transfer, string? reason, CancellationToken cancellationToken)
     {
         if (transfer.Kind != OperationKind.Transfer)
         {
             return;
         }
 
-        var fees = await db.Operations.Include(operation => operation.Entries)
-            .Where(operation => operation.SourceModule == TransferFees.Module && operation.SourceType == TransferFees.Type && operation.SourceId == transfer.Id
-                && operation.Status != OperationStatus.Voided)
-            .ToListAsync(cancellationToken);
-        foreach (var fee in fees)
+        if (await db.FindFeeAsync(transfer.Id, cancellationToken) is { } fee)
         {
-            var before = Snapshot.Of(fee);
-            fee.VoidFor(TransferFees.Module, reason, clock.UtcNow);
-            fee.Announce(LedgerOperationChange.Voided);
-            audit.Record(new AuditEntry("ledger", "ledger.transaction.voided", "operation", fee.Id)
-            {
-                OwnerUserId = fee.OwnerUserId,
-                Before = before,
-                After = new { Status = fee.Status.ToString(), fee.VoidReason }
-            });
+            fee.VoidFee(reason, audit, clock);
         }
     }
 }
@@ -330,6 +318,25 @@ internal static class TransferFees
     public const string Category = "Comisiones";
 
     public const string Description = "Comisión de transferencia";
+
+    /// <summary>The fee of a transfer still in force. The database keeps it to one.</summary>
+    public static Task<Operation?> FindFeeAsync(this ILedgerDb db, Guid transferId, CancellationToken cancellationToken) =>
+        db.Operations.Include(operation => operation.Entries).SingleOrDefaultAsync(
+            operation => operation.SourceModule == Module && operation.SourceType == Type && operation.SourceId == transferId && operation.Status != OperationStatus.Voided,
+            cancellationToken);
+
+    public static void VoidFee(this Operation fee, string? reason, IAuditLog audit, IClock clock)
+    {
+        var before = Snapshot.Of(fee);
+        fee.VoidFor(Module, reason, clock.UtcNow);
+        fee.Announce(LedgerOperationChange.Voided);
+        audit.Record(new AuditEntry("ledger", "ledger.transaction.voided", "operation", fee.Id)
+        {
+            OwnerUserId = fee.OwnerUserId,
+            Before = before,
+            After = new { Status = fee.Status.ToString(), fee.VoidReason }
+        });
+    }
 }
 
 internal static class TransactionMapping

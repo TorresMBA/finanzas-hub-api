@@ -31,6 +31,91 @@ internal sealed class PostTransferHandler(TransferPoster poster) : ICommandHandl
             (_, _) => Result.Success(), cancellationToken, fee: command.Fee);
 }
 
+/// <summary>
+/// Replaces what a transfer within one book says: accounts, amounts, date, texts and fee. The audit trail keeps both versions.
+/// </summary>
+/// <param name="Fee">As it should be from now on: null leaves the transfer without one, voiding the one it had.</param>
+public sealed record EditTransferCommand(
+    Guid TransferId, Guid FromAccountId, Guid ToAccountId, decimal Amount, decimal? DestinationAmount, DateOnly OccurredOn, string? Description, string? Note,
+    decimal? Fee)
+    : ICommand<TransactionResponse>;
+
+internal sealed class EditTransferHandler(ILedgerDb db, TransferPoster poster, ExchangeRateBook rates, TransactionReader reader, IAuditLog audit, IClock clock)
+    : ICommandHandler<EditTransferCommand, TransactionResponse>
+{
+    public async Task<Result<TransactionResponse>> HandleAsync(EditTransferCommand command, CancellationToken cancellationToken)
+    {
+        if (await db.FindOperationAsync(command.TransferId, cancellationToken) is not { } transfer)
+        {
+            return LedgerErrors.TransactionNotFound;
+        }
+
+        var accounts = await db.Accounts
+            .Where(account => account.Id == command.FromAccountId || account.Id == command.ToAccountId)
+            .ToDictionaryAsync(account => account.Id, cancellationToken);
+        if (!accounts.TryGetValue(command.FromAccountId, out var from) || !accounts.TryGetValue(command.ToAccountId, out var to))
+        {
+            return LedgerErrors.AccountNotFound;
+        }
+
+        var before = Snapshot.Of(transfer);
+        var edited = transfer.EditTransfer(from, to, command.Amount, command.DestinationAmount, command.OccurredOn, command.Description, command.Note);
+        if (edited.IsFailure)
+        {
+            return edited.Error;
+        }
+
+        await rates.ValueAsync(transfer, cancellationToken);
+        audit.Record(new AuditEntry("ledger", "ledger.transfer.edited", "operation", transfer.Id)
+        {
+            OwnerUserId = transfer.OwnerUserId,
+            Before = before,
+            After = Snapshot.Of(transfer)
+        });
+
+        var fee = await SetFeeAsync(transfer, from, command.Fee, cancellationToken);
+        return fee.IsFailure ? fee.Error : await reader.DescribeAsync(transfer, cancellationToken);
+    }
+
+    /// <summary>The fee follows the origin account and the date of its transfer; it is charged, changed or voided to be the one stated.</summary>
+    private async Task<Result> SetFeeAsync(Operation transfer, Account from, decimal? amount, CancellationToken cancellationToken)
+    {
+        if (await db.FindFeeAsync(transfer.Id, cancellationToken) is not { } fee)
+        {
+            return amount is { } charged ? await poster.ChargeFeeAsync(transfer, from, charged, cancellationToken) : Result.Success();
+        }
+
+        if (amount is not { } stated)
+        {
+            fee.VoidFee(null, audit, clock);
+            return Result.Success();
+        }
+
+        var entry = fee.Entries.Single();
+        if (entry.AccountId == from.Id && entry.Amount == stated && fee.OccurredOn == transfer.OccurredOn)
+        {
+            return Result.Success();
+        }
+
+        var before = Snapshot.Of(fee);
+        var changed = fee.RewriteFor(TransferFees.Module, from, stated, transfer.OccurredOn);
+        if (changed.IsFailure)
+        {
+            return changed;
+        }
+
+        await rates.ValueAsync(fee, cancellationToken);
+        fee.Announce(LedgerOperationChange.Edited);
+        audit.Record(new AuditEntry("ledger", "ledger.transaction.edited", "operation", fee.Id)
+        {
+            OwnerUserId = fee.OwnerUserId,
+            Before = before,
+            After = Snapshot.Of(fee)
+        });
+        return Result.Success();
+    }
+}
+
 /// <summary>Pays a credit card from another account: a transfer whose destination is the card.</summary>
 /// <param name="Amount">What the card is paid, in the currency of the card.</param>
 /// <param name="SourceAmount">What leaves the paying account, in its currency. Required when it differs from the card's.</param>
@@ -123,7 +208,7 @@ internal sealed class TransferPoster(ILedgerDb db, ExchangeRateBook rates, Trans
     /// The fee is real money that left the origin account, so it is an expense there, attributed to the transfer:
     /// it cannot be edited or voided on its own, and voiding the transfer voids it too.
     /// </summary>
-    private async Task<Result> ChargeFeeAsync(Operation transfer, Account from, decimal amount, CancellationToken cancellationToken)
+    public async Task<Result> ChargeFeeAsync(Operation transfer, Account from, decimal amount, CancellationToken cancellationToken)
     {
         var category = await categories.EnsureAsync(CategoryUse.Expense, TransferFees.Category, null, cancellationToken);
         if (category.IsFailure)

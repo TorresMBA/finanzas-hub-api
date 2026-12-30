@@ -33,7 +33,7 @@ public class LedgerTransfersTests(ApiFixture api)
         // One row, neither income nor expense, told from the account the list is filtered by.
         var listed = await brian.TransactionsAsync("?type=transfer");
         var row = Assert.Single(listed.GetProperty("items").EnumerateArray());
-        Assert.Equal(("transfer", "Transferencia", false, -500m, "BCP"), (
+        Assert.Equal(("transfer", "Transferencia", true, -500m, "BCP"), (
             row.GetProperty("kind").GetString(), row.GetProperty("description").GetString(), row.GetProperty("isEditable").GetBoolean(),
             row.Money("signedAmount"), row.GetProperty("accountName").GetString()));
         var sides = row.GetProperty("transfer");
@@ -60,6 +60,64 @@ public class LedgerTransfersTests(ApiFixture api)
             .Where(entry => entry.OperationId == transferId).ToListAsync());
         Assert.Equal(2, entries.Count);
         Assert.All(entries, entry => Assert.False(entry.IsEffective));
+    }
+
+    [Fact]
+    public async Task Editing_a_transfer_moves_the_balances_to_what_it_says_now_and_its_fee_follows()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        await brian.SetRateAsync("USD", 3.8m);
+        var bcp = await brian.OpenAccountAsync("BCP", 1000m);
+        var interbank = await brian.OpenAccountAsync("Interbank", 200m);
+        var dollars = await brian.OpenAccountAsync("BCP Dólares", currency: "USD");
+        var transfer = await brian.TransferAsync(bcp.Id(), interbank.Id(), 500m);
+
+        async Task<JsonElement> EditAsync(Guid from, Guid to, decimal amount, decimal? destinationAmount = null, decimal? fee = null, string occurredOn = "2026-10-12")
+        {
+            var response = await brian.EditTransferAsync(transfer.Id(), from, to, amount, destinationAmount, fee, occurredOn);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        async Task<(decimal, decimal, decimal)> BalancesAsync() =>
+            (await brian.BalanceAsync(bcp.Id()), await brian.BalanceAsync(interbank.Id()), await brian.BalanceAsync(dollars.Id()));
+
+        // Another destination, in another currency, with a fee it did not have: 380 and 5 leave, 100 dollars arrive.
+        var edited = await EditAsync(bcp.Id(), dollars.Id(), 380m, 100m, 5m);
+        Assert.Equal((transfer.Id(), 5m, 100m), (edited.Id(), edited.GetProperty("transfer").Money("fee"), edited.GetProperty("transfer").Money("amountIn")));
+        Assert.Equal((615m, 200m, 100m), await BalancesAsync());
+        var transferId = transfer.Id();
+        var values = await api.ExecuteAsync(services => services.GetRequiredService<AppDbContext>().Entries.IgnoreQueryFilters().AsNoTracking()
+            .Where(entry => entry.OperationId == transferId).Select(entry => entry.BaseAmount).ToListAsync());
+        Assert.Equal([null, 380m], values.Order());
+
+        // The fee moves with the origin and the date, and is still one expense.
+        await EditAsync(interbank.Id(), bcp.Id(), 100m, fee: 3m, occurredOn: "2026-11-02");
+        Assert.Equal((1100m, 97m, 0m), await BalancesAsync());
+        var november = await brian.TransactionsAsync("?from=2026-11-01&to=2026-11-30&type=expense");
+        var fee = Assert.Single(november.GetProperty("items").EnumerateArray());
+        Assert.Equal((3m, "Interbank", false), (fee.Money("amount"), fee.GetProperty("accountName").GetString(), fee.GetProperty("isEditable").GetBoolean()));
+
+        // Without a fee the one it had is voided, and it can be charged again later.
+        var without = await EditAsync(bcp.Id(), interbank.Id(), 500m);
+        Assert.Equal(JsonValueKind.Null, without.GetProperty("transfer").GetProperty("fee").ValueKind);
+        Assert.Equal((500m, 700m, 0m), await BalancesAsync());
+        await EditAsync(bcp.Id(), interbank.Id(), 500m, fee: 2m);
+        Assert.Equal((498m, 700m, 0m), await BalancesAsync());
+
+        // One that is not valid changes nothing.
+        var same = await brian.EditTransferAsync(transfer.Id(), bcp.Id(), bcp.Id(), 500m);
+        Assert.Equal("ledger.transfer.same_account", await Accounts.CodeOfAsync(same));
+        Assert.Equal((498m, 700m, 0m), await BalancesAsync());
+
+        // Someone else does not find it, not even with accounts of their own.
+        var juan = await api.RegisterWithActiveWorkspaceAsync("Juan");
+        var (his, other) = (await juan.OpenAccountAsync("BBVA", 100m), await juan.OpenAccountAsync("Efectivo"));
+        Assert.Equal(HttpStatusCode.NotFound, (await juan.EditTransferAsync(transfer.Id(), his.Id(), other.Id(), 10m)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await brian.EditTransferAsync(transfer.Id(), bcp.Id(), his.Id(), 10m)).StatusCode);
+
+        await brian.Client.PostAsJsonAsync($"{Books.TransactionsUrl(brian.PersonalWorkspaceId)}/{transfer.Id()}/void", new { });
+        Assert.Equal((1000m, 200m, 0m), await BalancesAsync());
     }
 
     [Fact]

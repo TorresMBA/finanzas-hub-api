@@ -17,7 +17,7 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1385,7 +1385,7 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                     b.HasIndex("SourceModule", "SourceType", "SourceId")
                         .IsUnique()
                         .HasDatabaseName("ix_operations_source_module_source_type_source_id")
-                        .HasFilter("source_id IS NOT NULL");
+                        .HasFilter("source_id IS NOT NULL AND (source_type <> 'transfer_fee' OR status <> 'Voided')");
 
                     b.HasIndex("WorkspaceId", "OwnerUserId", "OccurredOn", "Id")
                         .IsDescending(false, false, true, true)

@@ -121,6 +121,9 @@ public sealed class Operation : AggregateRoot, IOwned
 
     public bool IsTransaction => Kind is OperationKind.Income or OperationKind.Expense;
 
+    /// <summary>The person can change it: an income, an expense or a transfer within one book, in force and registered by hand.</summary>
+    public bool IsEditable => IsEffective && SourceModule is null && (IsTransaction || (Kind == OperationKind.Transfer && !IsBookTransferLeg));
+
     /// <summary>
     /// Says which module created the operation and for what. From then on only that module changes it: a person
     /// cannot edit or void it by hand, because something else depends on it staying as it is.
@@ -223,14 +226,10 @@ public sealed class Operation : AggregateRoot, IOwned
             return from.IsManaged ? from.EnsureNotManaged().Error : to.EnsureNotManaged().Error;
         }
 
-        if (from.Id == to.Id)
+        var allowed = CheckTransfer(from, to, amountOut, amountIn);
+        if (allowed.IsFailure)
         {
-            return Error.Validation("ledger.transfer.same_account", "A transfer needs two different accounts.");
-        }
-
-        if (from.OwnerUserId != to.OwnerUserId || from.WorkspaceId != to.WorkspaceId)
-        {
-            return Error.BusinessRule("ledger.transfer.different_owners", "Both accounts of a transfer belong to the same person.");
+            return allowed.Error;
         }
 
         foreach (var account in new[] { from, to })
@@ -240,18 +239,6 @@ public sealed class Operation : AggregateRoot, IOwned
             {
                 return open.Error;
             }
-        }
-
-        if (from.Currency == to.Currency)
-        {
-            if (amountIn is { } stated && stated != amountOut)
-            {
-                return Error.Validation("ledger.transfer.amount_mismatch", "Between two accounts of the same currency, what arrives is what left.");
-            }
-        }
-        else if (amountIn is null)
-        {
-            return Error.Validation("ledger.transfer.destination_amount_required", "Between two currencies, state how much arrives in the destination account.");
         }
 
         var text = Texts.Validate(string.IsNullOrWhiteSpace(description) ? "Transferencia" : description, null, note);
@@ -286,6 +273,86 @@ public sealed class Operation : AggregateRoot, IOwned
         operation._entries.Add(leaving.Value);
         operation._entries.Add(arriving.Value);
         return operation;
+    }
+
+    /// <summary>The two accounts can be the sides of a transfer within one book, and the amounts agree with their currencies.</summary>
+    private static Result CheckTransfer(Account from, Account to, decimal amountOut, decimal? amountIn)
+    {
+        if (from.Id == to.Id)
+        {
+            return Error.Validation("ledger.transfer.same_account", "A transfer needs two different accounts.");
+        }
+
+        if (from.OwnerUserId != to.OwnerUserId || from.WorkspaceId != to.WorkspaceId)
+        {
+            return Error.BusinessRule("ledger.transfer.different_owners", "Both accounts of a transfer belong to the same person.");
+        }
+
+        if (from.Currency != to.Currency)
+        {
+            return amountIn is null
+                ? Error.Validation("ledger.transfer.destination_amount_required", "Between two currencies, state how much arrives in the destination account.")
+                : Result.Success();
+        }
+
+        return amountIn is { } stated && stated != amountOut
+            ? Error.Validation("ledger.transfer.amount_mismatch", "Between two accounts of the same currency, what arrives is what left.")
+            : Result.Success();
+    }
+
+    /// <summary>
+    /// Changes a transfer within one book in place: its accounts, amounts, date and texts. One another module
+    /// registered belongs to it, and one between two books has its other leg in the other: neither is edited here.
+    /// </summary>
+    public Result EditTransfer(Account from, Account to, decimal amountOut, decimal? amountIn, DateOnly occurredOn, string? description, string? note)
+    {
+        if (SourceModule is not null)
+        {
+            return Error.BusinessRule("ledger.transaction.owned_by_module", "This movement was created by another part of the application and cannot be edited here.");
+        }
+
+        if (Kind != OperationKind.Transfer || IsBookTransferLeg)
+        {
+            return Error.BusinessRule("ledger.transfer.not_editable", "Only a transfer between two accounts of one book is edited here.");
+        }
+
+        if (Status == OperationStatus.Voided)
+        {
+            return Error.BusinessRule("ledger.transaction.voided", "A voided transaction cannot be edited.");
+        }
+
+        var allowed = CheckTransfer(from, to, amountOut, amountIn);
+        if (allowed.IsFailure)
+        {
+            return allowed;
+        }
+
+        var leaving = _entries.Single(entry => entry.Direction == EntryDirection.Out);
+        var arriving = _entries.Single(entry => entry.Direction == EntryDirection.In);
+        var arrives = amountIn ?? amountOut;
+        foreach (var (entry, account, amount) in new[] { (leaving, from, amountOut), (arriving, to, arrives) })
+        {
+            // A side that moves to another account is a new entry there; an archived account takes none.
+            var movable = entry.AccountId == account.Id ? account.EnsureNotManaged() : account.EnsureMovedByHand();
+            var valid = movable.IsFailure ? movable : Entry.Validate(account, amount);
+            if (valid.IsFailure)
+            {
+                return valid;
+            }
+        }
+
+        var text = Texts.Validate(string.IsNullOrWhiteSpace(description) ? "Transferencia" : description, null, note);
+        if (text.IsFailure)
+        {
+            return text.Error;
+        }
+
+        OccurredOn = occurredOn;
+        Description = text.Value.Description;
+        Note = text.Value.Note;
+        leaving.Rewrite(from, EntryDirection.Out, amountOut, occurredOn);
+        arriving.Rewrite(to, EntryDirection.In, arrives, occurredOn);
+        return Result.Success();
     }
 
     /// <summary>
@@ -453,6 +520,27 @@ public sealed class Operation : AggregateRoot, IOwned
         Note = text.Value.Note;
         CategoryId = categoryId;
         current.Rewrite(account, direction, amount, occurredOn);
+        return Result.Success();
+    }
+
+    /// <summary>Moves an income or expense that a module registered to another account, amount or date, asked by that same module.</summary>
+    public Result RewriteFor(string module, Account account, decimal amount, DateOnly occurredOn)
+    {
+        if (SourceModule != module || !IsTransaction || !IsEffective)
+        {
+            return Error.NotFound("ledger.transaction.not_found", "The transaction was not found.");
+        }
+
+        var entry = _entries.Single();
+        var movable = entry.AccountId == account.Id ? Result.Success() : account.EnsureMovedByHand();
+        var valid = movable.IsFailure ? movable : Entry.Validate(account, amount);
+        if (valid.IsFailure)
+        {
+            return valid;
+        }
+
+        OccurredOn = occurredOn;
+        entry.Rewrite(account, entry.Direction, amount, occurredOn);
         return Result.Success();
     }
 
