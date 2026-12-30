@@ -4,6 +4,14 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.1.2] - 2026-12-30
+
+Solo la web; la API y el Worker siguen en 1.1.0. No cambia nada para quien la usa.
+
+### Corregido
+
+- Problemas de estilo de la 1.1.0 que marcan las reglas de SonarQube, cuyo quality gate paraba el build: el formulario de movimientos se rellena con una función por tipo, y el formato de fecha ya no anida plantillas.
+
 ## [1.1.1] - 2026-12-30
 
 Solo la web; la API y el Worker siguen en 1.1.0.
