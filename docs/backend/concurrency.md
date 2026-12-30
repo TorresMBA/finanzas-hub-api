@@ -12,6 +12,7 @@ Qué protege hoy el sistema cuando dos cosas pasan a la vez, qué no protege, y 
 | Dos peticiones con la misma clave a la vez | PK `(user_id, key)` → 409 `idempotency.in_progress` | `IdempotencyRace` |
 | Duplicados de negocio (dos presupuestos para una categoría…) | Índices únicos, a veces parciales | Migraciones ([database.md](database.md)) |
 | Se borra algo mientras otro le añade un hijo (un gasto a un grupo vacío) | `IRowLock` (`SELECT … FOR UPDATE` de la fila padre) antes de comprobar; la clave foránea del otro falla → 409 `reference_conflict` (ADR-024) | `RowLock.cs`, `HandlerDecorators` |
+| Dos comandos cuentan con el mismo dinero (editar una transferencia, retirar de una meta, pagar una deuda, rescatar una inversión) y solo añaden filas hijas, así que `xmin` no salta | `IRowLock` sobre el agregado antes de leerlo: el segundo espera y ve lo que hizo el primero | Handlers de `Transfers`, `GoalCommands`, `SharedCommands`, `Holdings` |
 | Dos Workers envían el mismo correo | `FOR UPDATE SKIP LOCKED` | `Email.cs`, `WhatsApp.cs` |
 | Un aviso repetido | Índice único `(user_id, dedupe_key)` en `notifications` | Notifications |
 | Un webhook recibido dos veces | Índice único `(provider, external_id)` | `received_webhook_events` |

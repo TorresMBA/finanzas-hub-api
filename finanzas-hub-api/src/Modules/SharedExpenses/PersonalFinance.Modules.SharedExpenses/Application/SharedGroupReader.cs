@@ -13,6 +13,10 @@ namespace PersonalFinance.Modules.SharedExpenses.Application;
 internal static class SharedErrors
 {
     public static readonly Error NotFound = Error.NotFound("shared.group.not_found", "The group was not found.");
+
+    /// <summary>Nobody gets a debt in a workspace they can no longer open.</summary>
+    public static readonly Error SomeoneLeft =
+        Error.BusinessRule("shared.member.left_workspace", "Someone in this no longer belongs to the workspace. Invite them back first.");
 }
 
 /// <param name="Balance">
@@ -116,10 +120,18 @@ internal sealed class SharedGroupReader(ISharedExpensesDb db, IWorkspaceDirector
     public static string NameOf(IReadOnlyDictionary<Guid, string> names, Guid userId) =>
         names.GetValueOrDefault(userId) is { Length: > 0 } name ? name : "Alguien que ya no está";
 
+    /// <summary>
+    /// Who is in the group and still in the workspace. Who left keeps their place, for if they are invited back, and
+    /// is only shown to whoever has a debt with them from before leaving required settling, so it can still be settled.
+    /// </summary>
+    private static IEnumerable<GroupMember> Present(SharedGroup group, IReadOnlyDictionary<Guid, string> names, Guid me) =>
+        group.Members.Where(member => member.IsActive
+            && (names.ContainsKey(member.UserId) || group.Owed(member.UserId, me) > 0 || group.Owed(me, member.UserId) > 0));
+
     public SharedGroupSummaryResponse Summarize(SharedGroup group, IReadOnlyDictionary<Guid, string> names)
     {
         var me = currentUser.UserId ?? Guid.Empty;
-        var active = group.Members.Where(member => member.IsActive).ToList();
+        var active = Present(group, names, me).ToList();
         var mine = group.Expenses.Where(expense => !expense.IsCancelled && (expense.PaidByUserId == me || expense.ShareOf(me) is not null)).ToList();
         var days = mine.Select(expense => expense.OccurredOn)
             .Concat(group.Settlements.Where(settlement => settlement.FromUserId == me || settlement.ToUserId == me).Select(settlement => settlement.OccurredOn))
@@ -136,7 +148,7 @@ internal sealed class SharedGroupReader(ISharedExpensesDb db, IWorkspaceDirector
     {
         var names = await MemberNamesAsync(cancellationToken);
         var me = currentUser.UserId ?? Guid.Empty;
-        var active = group.Members.Where(member => member.IsActive).OrderBy(member => member.Role).ThenBy(member => member.JoinedAt).ToList();
+        var active = Present(group, names, me).OrderBy(member => member.Role).ThenBy(member => member.JoinedAt).ToList();
         var now = clock.UtcNow;
         var everyone = group.Members.Select(member => member.UserId).ToList();
 
@@ -172,7 +184,8 @@ internal sealed class SharedGroupReader(ISharedExpensesDb db, IWorkspaceDirector
                 .Select(settlement => new SharedSettlementResponse(
                     settlement.Id, settlement.FromUserId, NameOf(names, settlement.FromUserId), settlement.ToUserId, NameOf(names, settlement.ToUserId),
                     settlement.Amount, settlement.OccurredOn, settlement.IsVoided,
-                    settlement.RecordedByUserId == me && SharedGroup.CanStillVoid(settlement, now) && group.VoidsLeft(me, now) > 0,
+                    settlement.RecordedByUserId == me && names.ContainsKey(settlement.FromUserId) && names.ContainsKey(settlement.ToUserId)
+                    && SharedGroup.CanStillVoid(settlement, now) && group.VoidsLeft(me, now) > 0,
                     !settlement.IsVoided
                     && ((settlement.FromUserId == me && settlement.FromOperationId is null) || (settlement.ToUserId == me && settlement.ToOperationId is null)),
                     settlement.CreatedAt))

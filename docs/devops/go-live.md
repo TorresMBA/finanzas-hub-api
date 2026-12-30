@@ -37,7 +37,7 @@ Un proveedor SMTP con dominio propio, no una cuenta personal de Gmail: los corre
 |---|---|
 | DNS del dominio hacia el proxy TLS | `https://<dominio>` carga con certificado válido |
 | El proxy envía `X-Forwarded-For` y `X-Forwarded-Proto` | Iniciar sesión funciona (la cookie es `Secure`) |
-| ¿Hay un CDN delante (Cloudflare)? | Si lo hay, el proxy reemplaza `X-Forwarded-For` por la IP del CDN (`CF-Connecting-IP`); si no, el límite de `/auth` se comparte entre todos ([deployment.md §10](deployment.md#10-limitaciones-conocidas)) |
+| ¿Hay un CDN delante (Cloudflare)? | Con el túnel de Cloudflare (`cloudflared`) directo a la web, la IP real ya llega: comprobado en dev el 29-dic-2026. Con un proxy TLS entre el CDN y la web, ese proxy reemplaza `X-Forwarded-For` por `CF-Connecting-IP`; si no, el límite de `/auth` se comparte entre todos ([deployment.md §10](deployment.md#10-limitaciones-conocidas)) |
 | WebSockets y `proxy_read_timeout 1h` en `/hubs/` | Un aviso nuevo aparece sin recargar |
 | Cabeceras de la web | `curl -sI https://<dominio>/` muestra `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options` y `X-Frame-Options` |
 
@@ -45,7 +45,7 @@ Un proveedor SMTP con dominio propio, no una cuenta personal de Gmail: los corre
 
 | Qué | Cómo |
 |---|---|
-| Copias diarias | El `mercury-backup.timer` del servidor incluye la base de prod y guarda una copia fuera del servidor ([operations.md](operations.md#copias-de-seguridad)) |
+| Copias diarias | El `mercury-backup.timer` del servidor incluye la base de prod y termina con `Result=success` (`systemctl show mercury-backup.service -p Result`). Hoy queda en un segundo disco del mismo servidor: falta una copia fuera ([operations.md](operations.md#copias-de-seguridad)) |
 | Restauración probada | Restaurar una copia en una base aparte y arrancar la API contra ella; anotarlo en la tabla de operations.md |
 | Rol propio de la aplicación (recomendado) | [`tools/db-roles.sql`](../../finanzas-hub-api/tools/db-roles.sql) y `finanzas-hub-migrate.env` ([secrets.md](secrets.md)) |
 
@@ -59,10 +59,9 @@ Un proveedor SMTP con dominio propio, no una cuenta personal de Gmail: los corre
 
 | Qué | Comprobación |
 |---|---|
-| Copia previa | El log de Jenkins muestra `Copia lista: ... pre-deploy-<build>.dump` |
 | Versión | `curl https://<dominio>/health/live` devuelve `{"status":"Healthy","version":"1.0.0"}` con la versión esperada |
 | Base y migraciones | `/health/ready` responde 200 |
-| Worker | `docker ps` muestra `finanzas-hub-worker-prod` como `healthy`: el Worker toca un archivo tras cada job correcto, y la imagen lo vigila |
+| Worker | `docker ps` muestra `finanzas-hub-worker-prod` como `healthy`: `HeartbeatJob` toca un archivo cada minuto mientras llega a la base y no faltan migraciones, y la imagen lo vigila. Comprueba también que `ConnectionStrings__PersonalFinance` es la misma base que la de la API |
 | Logs | `docker logs finanzas-hub-api-prod --since 10m` sin errores; en prod salen en JSON, una línea por entrada |
 | Recorrido | Iniciar sesión, registrar un movimiento, verlo en Inicio |
 
@@ -76,4 +75,4 @@ Y las comprobaciones de [deployment.md §8](deployment.md#8-comprobar-un-desplie
 
 ## Para volver atrás
 
-Volver a desplegar las etiquetas anteriores de API, Worker y web ([deployment.md §5](deployment.md#5-orden-de-un-despliegue)). Si las migraciones de la versión nueva no son compatibles con el código anterior, hay que restaurar la copia `pre-deploy`.
+Volver a desplegar las etiquetas anteriores de API, Worker y web ([deployment.md §5](deployment.md#5-orden-de-un-despliegue)). Si las migraciones de la versión nueva no son compatibles con el código anterior, hay que restaurar la última copia del servidor ([operations.md](operations.md#copias-de-seguridad)) y se pierde lo registrado desde entonces: antes de una migración así, haz una copia a mano.

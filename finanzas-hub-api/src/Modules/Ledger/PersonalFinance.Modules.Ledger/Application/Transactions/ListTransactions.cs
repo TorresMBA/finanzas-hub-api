@@ -6,6 +6,7 @@ using PersonalFinance.BuildingBlocks.Application.Messaging;
 using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Modules.Categories.Contracts;
 using PersonalFinance.Modules.Ledger.Application.Abstractions;
+using PersonalFinance.Modules.Ledger.Application.Accounts;
 using PersonalFinance.Modules.Ledger.Application.ExchangeRates;
 using PersonalFinance.Modules.Ledger.Domain;
 
@@ -28,8 +29,13 @@ public sealed record BaseTotalsResponse(string Currency, decimal Income, decimal
 /// <param name="NextCursor">Send it back to get the following page; null on the last one.</param>
 /// <param name="Totals">Over everything the filter matches, not only this page.</param>
 /// <param name="BaseTotals">Null while the workspace has no base currency.</param>
+/// <param name="Balances">
+/// What the person had at both ends of the period. Null unless the list covers every movement of a period: with both
+/// dates and no other filter than the account or the currency.
+/// </param>
 public sealed record TransactionPageResponse(
-    IReadOnlyList<TransactionResponse> Items, string? NextCursor, IReadOnlyList<CurrencyTotalsResponse> Totals, BaseTotalsResponse? BaseTotals);
+    IReadOnlyList<TransactionResponse> Items, string? NextCursor, IReadOnlyList<CurrencyTotalsResponse> Totals, BaseTotalsResponse? BaseTotals,
+    PeriodBalancesResponse? Balances);
 
 /// <param name="Kind">Income, Expense or Transfer; or the movements the application makes on an account.</param>
 /// <param name="Status">Voided transactions are left out unless this asks for them.</param>
@@ -42,7 +48,8 @@ public sealed record ListTransactionsQuery(
     string? Currency = null)
     : IQuery<TransactionPageResponse>;
 
-internal sealed class ListTransactionsHandler(ILedgerDb db, TransactionReader reader, ICategoryLookup categories, ITagLookup tags, ExchangeRateBook rates)
+internal sealed class ListTransactionsHandler(
+    ILedgerDb db, TransactionReader reader, ICategoryLookup categories, ITagLookup tags, ExchangeRateBook rates, PeriodBalanceReader periodBalances)
     : IQueryHandler<ListTransactionsQuery, TransactionPageResponse>
 {
     private const int DefaultLimit = 50;
@@ -55,6 +62,11 @@ internal sealed class ListTransactionsHandler(ILedgerDb db, TransactionReader re
         if (!string.IsNullOrEmpty(query.Cursor) && !PageCursor.TryParse(query.Cursor, out after))
         {
             return Error.Validation("ledger.cursor_invalid", "The cursor is not valid. Start again from the first page.");
+        }
+
+        if (query.From > query.To)
+        {
+            return Error.Validation("ledger.period_invalid", "The period ends before it starts.");
         }
 
         // No owner condition here on purpose: the context's global filter already limits operations to the current person.
@@ -73,6 +85,7 @@ internal sealed class ListTransactionsHandler(ILedgerDb db, TransactionReader re
             operations = operations.Where(operation => operation.Entries.Any(entry => entry.AccountId == accountId));
         }
 
+        string? code = null;
         if (!string.IsNullOrWhiteSpace(query.Currency))
         {
             var currency = BuildingBlocks.Domain.Currency.From(query.Currency);
@@ -81,7 +94,7 @@ internal sealed class ListTransactionsHandler(ILedgerDb db, TransactionReader re
                 return currency.Error;
             }
 
-            var code = currency.Value.Code;
+            code = currency.Value.Code;
             operations = operations.Where(operation => operation.Entries.Any(entry => entry.Currency == code));
         }
 
@@ -117,7 +130,12 @@ internal sealed class ListTransactionsHandler(ILedgerDb db, TransactionReader re
             operations = operations.Where(operation => operation.OccurredOn <= to);
         }
 
-        var (totals, baseTotals) = await TotalsAsync(operations, cancellationToken);
+        var table = await rates.LoadAsync(cancellationToken);
+        var (totals, baseTotals) = await TotalsAsync(operations, table, cancellationToken);
+        var periodNet = code is null ? baseTotals?.Net : totals.FirstOrDefault(total => total.Currency == code)?.Net;
+        var balances = query is { From: { } first, To: { } last } && CoversEverything(query)
+            ? await periodBalances.ReadAsync(first, last, query.AccountId, code, periodNet ?? 0m, table, cancellationToken)
+            : null;
 
         if (after is not null)
         {
@@ -138,12 +156,17 @@ internal sealed class ListTransactionsHandler(ILedgerDb db, TransactionReader re
             await reader.DescribeAsync(items, query.AccountId, cancellationToken),
             hasMore ? new PageCursor(items[^1].OccurredOn, items[^1].Id).ToString() : null,
             totals,
-            baseTotals);
+            baseTotals,
+            balances);
     }
+
+    /// <summary>Whether no filter leaves out part of the movements of an account: only then do balances and totals add up.</summary>
+    private static bool CoversEverything(ListTransactionsQuery query) =>
+        query is { Kind: null, Status: null, CategoryId: null } && string.IsNullOrWhiteSpace(query.Tag) && string.IsNullOrWhiteSpace(query.Text);
 
     /// <summary>Only income and expenses: a transfer, an opening balance or an adjustment is neither. A refund takes away from the expenses.</summary>
     private async Task<(IReadOnlyList<CurrencyTotalsResponse> ByCurrency, BaseTotalsResponse? InBase)> TotalsAsync(
-        IQueryable<Operation> operations, CancellationToken cancellationToken)
+        IQueryable<Operation> operations, RateTable table, CancellationToken cancellationToken)
     {
         var rows = await operations
             .Where(operation => operation.Kind == OperationKind.Income || operation.Kind == OperationKind.Expense || operation.Kind == OperationKind.Refund)
@@ -164,7 +187,6 @@ internal sealed class ListTransactionsHandler(ILedgerDb db, TransactionReader re
                 group.Sum(row => row.BaseAmount == null ? row.Amount : 0m)))
             .ToListAsync(cancellationToken);
 
-        var table = await rates.LoadAsync(cancellationToken);
         var byCurrency = rows.GroupBy(row => row.Currency)
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .Select(group => CurrencyTotals(group, table))

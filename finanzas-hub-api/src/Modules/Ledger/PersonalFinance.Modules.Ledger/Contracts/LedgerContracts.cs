@@ -74,9 +74,10 @@ public sealed record LedgerCardDate(Guid AccountId, string Name, string Currency
 /// <summary>An income or an expense another module asks the ledger to register for the current person.</summary>
 /// <param name="IdempotencyKey">The same key registers once, however many times it is sent.</param>
 /// <param name="FundedByGoalId">The goal whose savings paid the expense, so the reports can tell.</param>
+/// <param name="Currency">The one the amount is in: an account in another is refused. Left out when the caller already checked it.</param>
 public sealed record LedgerTransactionRequest(
     bool IsExpense, Guid AccountId, decimal Amount, Guid CategoryId, DateOnly OccurredOn, string Description, string IdempotencyKey,
-    Guid? FundedByGoalId = null);
+    Guid? FundedByGoalId = null, string? Currency = null);
 
 /// <summary>
 /// How other modules register money in the ledger. It runs the same use case as a person registering it by
@@ -116,8 +117,9 @@ public interface ILedgerPosting
     /// Registers money that comes back to the current person for an expense of a category. It enters the account
     /// and takes away from what the category spent, so being repaid is never counted as an income.
     /// </summary>
+    /// <param name="currency">The one the amount is in: an account in another is refused.</param>
     /// <returns>The id of the operation.</returns>
-    Task<Result<Guid>> PostRefundAsync(Guid accountId, decimal amount, Guid categoryId, DateOnly occurredOn, string description, CancellationToken cancellationToken);
+    Task<Result<Guid>> PostRefundAsync(Guid accountId, decimal amount, string currency, Guid categoryId, DateOnly occurredOn, string description, CancellationToken cancellationToken);
 
     /// <summary>
     /// Opens the account where the current person keeps what they put aside for a goal. It starts empty and

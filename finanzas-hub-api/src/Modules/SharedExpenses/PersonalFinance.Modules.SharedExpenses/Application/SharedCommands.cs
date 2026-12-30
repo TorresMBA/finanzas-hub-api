@@ -56,12 +56,12 @@ internal sealed class CreateSharedGroupHandler(
         }
 
         var currency = (command.Currency ?? reader.BaseCurrency)?.Trim().ToUpperInvariant();
-        if (currency is not { Length: 3 })
+        if (BuildingBlocks.Domain.Currency.From(currency).IsFailure)
         {
             return Error.Validation("shared.group.currency_invalid", "State the currency of the group with its three-letter code.");
         }
 
-        var created = SharedGroup.Create(workspaceId, userId, command.Name, currency, clock.UtcNow, command.Icon);
+        var created = SharedGroup.Create(workspaceId, userId, command.Name, currency!, clock.UtcNow, command.Icon);
         if (created.IsFailure)
         {
             return created.Error;
@@ -254,6 +254,12 @@ internal sealed class CreateSharedExpenseHandler(SharedGroupReader reader, ILedg
         }
 
         var expense = added.Value;
+        var names = await reader.MemberNamesAsync(cancellationToken);
+        if (!names.ContainsKey(expense.PaidByUserId) || expense.Shares.Any(share => !names.ContainsKey(share.UserId)))
+        {
+            return SharedErrors.SomeoneLeft;
+        }
+
         if (command.AccountId is { } accountId)
         {
             // Nobody writes in the ledger of someone else: the account can only be given by who paid.
@@ -264,7 +270,8 @@ internal sealed class CreateSharedExpenseHandler(SharedGroupReader reader, ILedg
             }
 
             var posted = await ledger.PostTransactionAsync(
-                new LedgerTransactionRequest(true, accountId, expense.TotalAmount, categoryId, occurredOn, expense.Description, $"shared:expense:{expense.Id}"),
+                new LedgerTransactionRequest(true, accountId, expense.TotalAmount, categoryId, occurredOn, expense.Description, $"shared:expense:{expense.Id}",
+                    Currency: group.Currency),
                 cancellationToken);
             if (posted.IsFailure)
             {
@@ -285,7 +292,6 @@ internal sealed class CreateSharedExpenseHandler(SharedGroupReader reader, ILedg
             }
         });
 
-        var names = await reader.MemberNamesAsync(cancellationToken);
         notifier.Signal(group, userId);
         foreach (var share in expense.Shares.Where(share => share.UserId != userId && share.UserId != expense.PaidByUserId))
         {
@@ -306,11 +312,13 @@ internal sealed class CreateSharedExpenseHandler(SharedGroupReader reader, ILedg
 public sealed record LinkSharedExpenseAccountCommand(Guid GroupId, Guid ExpenseId, Guid AccountId, Guid CategoryId, string IdempotencyKey)
     : ICommand<SharedGroupDetailResponse>, IIdempotentCommand;
 
-internal sealed class LinkSharedExpenseAccountHandler(SharedGroupReader reader, ILedgerPosting ledger, IAuditLog audit)
+internal sealed class LinkSharedExpenseAccountHandler(SharedGroupReader reader, ILedgerPosting ledger, IRowLock rows, IAuditLog audit)
     : ICommandHandler<LinkSharedExpenseAccountCommand, SharedGroupDetailResponse>
 {
     public async Task<Result<SharedGroupDetailResponse>> HandleAsync(LinkSharedExpenseAccountCommand command, CancellationToken cancellationToken)
     {
+        // Locked before reading: two at once would each settle or register the same debt.
+        await rows.LockAsync<SharedGroup>(command.GroupId, cancellationToken);
         if (reader.UserId is not { } userId || await reader.FindAsync(command.GroupId, cancellationToken) is not { } group)
         {
             return SharedErrors.NotFound;
@@ -324,7 +332,8 @@ internal sealed class LinkSharedExpenseAccountHandler(SharedGroupReader reader, 
 
         var expense = found.Value;
         var posted = await ledger.PostTransactionAsync(
-            new LedgerTransactionRequest(true, command.AccountId, expense.TotalAmount, command.CategoryId, expense.OccurredOn, expense.Description, $"shared:expense:{expense.Id}"),
+            new LedgerTransactionRequest(true, command.AccountId, expense.TotalAmount, command.CategoryId, expense.OccurredOn, expense.Description, $"shared:expense:{expense.Id}",
+                Currency: group.Currency),
             cancellationToken);
         if (posted.IsFailure)
         {
@@ -342,11 +351,13 @@ internal sealed class LinkSharedExpenseAccountHandler(SharedGroupReader reader, 
 
 public sealed record CancelSharedExpenseCommand(Guid GroupId, Guid ExpenseId) : ICommand<SharedGroupDetailResponse>;
 
-internal sealed class CancelSharedExpenseHandler(SharedGroupReader reader, ILedgerPosting ledger, SharedNotifier notifier, IAuditLog audit, IClock clock)
+internal sealed class CancelSharedExpenseHandler(SharedGroupReader reader, ILedgerPosting ledger, SharedNotifier notifier, IRowLock rows, IAuditLog audit, IClock clock)
     : ICommandHandler<CancelSharedExpenseCommand, SharedGroupDetailResponse>
 {
     public async Task<Result<SharedGroupDetailResponse>> HandleAsync(CancelSharedExpenseCommand command, CancellationToken cancellationToken)
     {
+        // Locked before reading: two at once would each settle or register the same debt.
+        await rows.LockAsync<SharedGroup>(command.GroupId, cancellationToken);
         if (reader.UserId is not { } userId || await reader.FindAsync(command.GroupId, cancellationToken) is not { } group)
         {
             return SharedErrors.NotFound;
@@ -402,11 +413,13 @@ public sealed record RecordSettlementCommand(
     : ICommand<SharedGroupDetailResponse>, IIdempotentCommand;
 
 internal sealed class RecordSettlementHandler(
-    SharedGroupReader reader, SettlementLedger settlementLedger, SharedNotifier notifier, IAuditLog audit, IClock clock)
+    SharedGroupReader reader, SettlementLedger settlementLedger, SharedNotifier notifier, IRowLock rows, IAuditLog audit, IClock clock)
     : ICommandHandler<RecordSettlementCommand, SharedGroupDetailResponse>
 {
     public async Task<Result<SharedGroupDetailResponse>> HandleAsync(RecordSettlementCommand command, CancellationToken cancellationToken)
     {
+        // Locked before reading: two at once would each settle or register the same debt.
+        await rows.LockAsync<SharedGroup>(command.GroupId, cancellationToken);
         if (reader.UserId is not { } userId || await reader.FindAsync(command.GroupId, cancellationToken) is not { } group)
         {
             return SharedErrors.NotFound;
@@ -472,7 +485,8 @@ internal sealed class SettlementLedger(ILedgerPosting ledger)
 
             posted = await ledger.PostTransactionAsync(
                 new LedgerTransactionRequest(
-                    true, accountId, settlement.Amount, expenseCategory, settlement.OccurredOn, $"Pago{what} en {group.Name}", $"shared:settlement:{settlement.Id}:from"),
+                    true, accountId, settlement.Amount, expenseCategory, settlement.OccurredOn, $"Pago{what} en {group.Name}", $"shared:settlement:{settlement.Id}:from",
+                    Currency: group.Currency),
                 cancellationToken);
         }
         else
@@ -482,7 +496,8 @@ internal sealed class SettlementLedger(ILedgerPosting ledger)
                 return Error.Validation("shared.settlement.category_required", "Choose the category the expense was registered under.");
             }
 
-            posted = await ledger.PostRefundAsync(accountId, settlement.Amount, refundCategory, settlement.OccurredOn, $"Reembolso{what} en {group.Name}", cancellationToken);
+            posted = await ledger.PostRefundAsync(
+                accountId, settlement.Amount, group.Currency, refundCategory, settlement.OccurredOn, $"Reembolso{what} en {group.Name}", cancellationToken);
         }
 
         if (posted.IsFailure)
@@ -499,11 +514,13 @@ internal sealed class SettlementLedger(ILedgerPosting ledger)
 public sealed record LinkSettlementAccountCommand(Guid GroupId, Guid SettlementId, Guid AccountId, Guid? CategoryId, string IdempotencyKey)
     : ICommand<SharedGroupDetailResponse>, IIdempotentCommand;
 
-internal sealed class LinkSettlementAccountHandler(SharedGroupReader reader, SettlementLedger settlementLedger, IAuditLog audit)
+internal sealed class LinkSettlementAccountHandler(SharedGroupReader reader, SettlementLedger settlementLedger, IRowLock rows, IAuditLog audit)
     : ICommandHandler<LinkSettlementAccountCommand, SharedGroupDetailResponse>
 {
     public async Task<Result<SharedGroupDetailResponse>> HandleAsync(LinkSettlementAccountCommand command, CancellationToken cancellationToken)
     {
+        // Locked before reading: two at once would each settle or register the same debt.
+        await rows.LockAsync<SharedGroup>(command.GroupId, cancellationToken);
         if (reader.UserId is not { } userId || await reader.FindAsync(command.GroupId, cancellationToken) is not { } group)
         {
             return SharedErrors.NotFound;
@@ -531,11 +548,13 @@ internal sealed class LinkSettlementAccountHandler(SharedGroupReader reader, Set
 
 public sealed record VoidSettlementCommand(Guid GroupId, Guid SettlementId) : ICommand<SharedGroupDetailResponse>;
 
-internal sealed class VoidSettlementHandler(SharedGroupReader reader, ILedgerPosting ledger, SharedNotifier notifier, IAuditLog audit, IClock clock)
+internal sealed class VoidSettlementHandler(SharedGroupReader reader, ILedgerPosting ledger, SharedNotifier notifier, IRowLock rows, IAuditLog audit, IClock clock)
     : ICommandHandler<VoidSettlementCommand, SharedGroupDetailResponse>
 {
     public async Task<Result<SharedGroupDetailResponse>> HandleAsync(VoidSettlementCommand command, CancellationToken cancellationToken)
     {
+        // Locked before reading: two at once would each settle or register the same debt.
+        await rows.LockAsync<SharedGroup>(command.GroupId, cancellationToken);
         if (reader.UserId is not { } userId || await reader.FindAsync(command.GroupId, cancellationToken) is not { } group)
         {
             return SharedErrors.NotFound;
@@ -554,6 +573,14 @@ internal sealed class VoidSettlementHandler(SharedGroupReader reader, ILedgerPos
         var (mine, theirs, other) = userId == settlement.FromUserId
             ? (settlement.FromOperationId, settlement.ToOperationId, settlement.ToUserId)
             : (settlement.ToOperationId, settlement.FromOperationId, settlement.FromUserId);
+
+        // Voiding brings the debt back, and who left the workspace could neither see it nor pay it.
+        var names = await reader.MemberNamesAsync(cancellationToken);
+        if (!names.ContainsKey(other))
+        {
+            return SharedErrors.SomeoneLeft;
+        }
+
         if (mine is { } operationId)
         {
             var undone = await ledger.VoidAsync(operationId, reason, cancellationToken);
@@ -572,7 +599,6 @@ internal sealed class VoidSettlementHandler(SharedGroupReader reader, ILedgerPos
             }
         }
 
-        var names = await reader.MemberNamesAsync(cancellationToken);
         await notifier.NotifyAsync(
             group, other, $"{SharedGroupReader.NameOf(names, userId)} anuló un pago de {SharedNotifier.Money(settlement.Amount, group.Currency)}",
             theirs is null

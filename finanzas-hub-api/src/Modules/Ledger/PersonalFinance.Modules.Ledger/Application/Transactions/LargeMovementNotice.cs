@@ -1,4 +1,5 @@
 using System.Globalization;
+using PersonalFinance.BuildingBlocks.Application;
 using PersonalFinance.BuildingBlocks.Application.Events;
 using PersonalFinance.Modules.Ledger.Application.ExchangeRates;
 using PersonalFinance.Modules.Ledger.Contracts.Events;
@@ -32,7 +33,7 @@ internal sealed class NotifyLargeMovement(INotificationPublisher notifications, 
             new NotificationRequest(
                 domainEvent.OwnerUserId, domainEvent.WorkspaceId, NotificationCategory.LargeMovement, NotificationSeverity.Info,
                 $"{(domainEvent.IsExpense ? "Gasto" : "Ingreso")} de {amount}",
-                $"{domainEvent.Description} · {domainEvent.OccurredOn.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}",
+                $"{domainEvent.Description} · {SpanishDates.Long(domainEvent.OccurredOn)}",
                 "/transactions", $"movement:{domainEvent.OperationId}"),
             cancellationToken);
     }

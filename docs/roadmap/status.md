@@ -2,7 +2,7 @@
 
 Tablero de avance. Se actualiza al empezar y al terminar cada fase. El alcance de cada una está en [phases.md](phases.md), junto con lo que se verificó al cerrarla; aquí solo va en qué punto está y qué quedó pendiente.
 
-Última actualización: 8-nov-2026.
+Última actualización: 29-dic-2026.
 
 | Fase | Contenido | Estado | Cerrada |
 |---|---|---|---|
@@ -70,19 +70,27 @@ Se retira `tools/backup.sh` y su paso en «Deploy prod». Mercury ya copia sus b
 
 Paquetes de .NET a la 10.0.16 por dos vulnerabilidades de denegación de servicio (CVE-2026-133289 y CVE-2026-136581). El arreglo exige también que la imagen base del servidor traiga el runtime 10.0.16 ([CHANGELOG.md](../../CHANGELOG.md)). En local, los 314 tests del backend en verde.
 
+### 1.1.0 (29-dic-2026, API, Worker y web)
+
+Seis de las ocho mejoras de la 1.1 del [plan](plan-webapp.md) y las correcciones de una auditoría de seguridad, de funcionamiento y de la web en navegador ([CHANGELOG.md](../../CHANGELOG.md)). Trae la migración `AllowNewTransferFee`. En local: 321 tests del backend, 164 de la web y 35 E2E en verde. Se despliega primero la API y después la web.
+
 ### Lo que falta para dar la 1.0 por buena en Mercury
 
 | Pendiente | Cómo |
 |---|---|
-| Confirmar que `mercury-backup.timer` copia la base de prod | [operations.md](../devops/operations.md#copias-de-seguridad) |
-| Primer build con integración en CI | La etapa arranca un PostgreSQL en la red del agente (`--network container:$(hostname)`); no se pudo probar fuera de Mercury |
+| Restaurar una copia de prod | El timer sí la copia a diario (comprobado el 29-dic-2026). Falta restaurarla y guardar otra fuera del servidor: [operations.md](../devops/operations.md#copias-de-seguridad) |
 | Rol propio de la base (`tools/db-roles.sql`) y `finanzas-hub-migrate.env` | Opcional para la 1.0, recomendado. [secrets.md](../devops/secrets.md) |
-| ¿Hay un CDN (Cloudflare) delante? | Si lo hay, el proxy TLS debe reemplazar `X-Forwarded-For` por `CF-Connecting-IP`, o el límite de `/auth` se reparte entre todos ([deployment.md](../devops/deployment.md)) |
 | Recorrer [go-live.md](../devops/go-live.md) | Antes de abrir a los usuarios |
 
 ### Pendiente para la 1.1
 
-Fase 14, porciones D y E del ADR-023, plantillas de WhatsApp aprobadas por Meta (y encender `WhatsApp:Enabled`), aplicar el idioma y el formato de fecha que la persona elige en Preferencias (hoy todo se formatea en es-PE), 2FA, cifrar las claves de Data Protection, y que el login no distinga una cuenta bloqueada de una que no existe.
+Fase 14, porciones D y E del ADR-023, plantillas de WhatsApp aprobadas por Meta (y encender `WhatsApp:Enabled`), 2FA y cifrar las claves de Data Protection.
+
+El orden, en tres versiones (1.1, 1.2 y 1.3), está aprobado en [plan-webapp.md](plan-webapp.md). De la 1.1 están hechos la salida bloqueada con deudas o fondos, la salud del Worker, el saldo inicial en Transacciones, los formatos de Preferencias, editar una transferencia y el login que no revela cuentas (29-dic-2026).
+
+La auditoría previa a la 1.1.0 (29-dic-2026) corrigió lo grave, que está en el [CHANGELOG](../../CHANGELOG.md). Dejó anotado, sin corregir: tope diario de invitaciones; aceptar una invitación no exige el correo confirmado; cerrar sesión solo borra la cookie de ese navegador y la sesión no tiene duración máxima; los fallos al cambiar la contraseña no cuentan para el bloqueo; el enlace de recuperación dura 24 horas; el token de invitación viaja en la ruta y puede quedar en los registros del proxy; la carrera entre sacar a alguien y registrarle un gasto en el mismo instante; el reenvío del código de WhatsApp no tiene tope (antes de encender `WhatsApp:Enabled`); y, en Transacciones, «Otros» puede incluir una diferencia cuando falta el tipo de cambio de una moneda. De la web: un aporte a una meta ofrece «Anular» en Transacciones, que la API rechaza; el tema de Preferencias solo se aplica al guardarlo; y «Quitar», «Hacer propietario» y «Salir del espacio», en Miembros, no piden confirmación.
+
+El bot en Node (WhatsApp, Telegram, Discord) queda descartado de momento (29-dic-2026): el trabajo se centra en la webapp.
 
 ## Mejoras fuera de fase
 
@@ -100,7 +108,7 @@ Empezado el 21-oct-2026, antes de la fase 14. Plan en cinco porciones, y una sex
 | A | Tipo de espacio (Personal, Negocio, Otros), libros propios en Negocio y Otros, colaboración solo en Personal | ✅ backend (21-oct-2026, migración `AddWorkspaceKinds`, `IPersonalSpace` → `IBook`). Adelantado de E: elegir el tipo al crear el espacio, el tipo junto al nombre y sin miembros ni invitaciones en Negocio u Otros, y Metas y Gastos compartidos ocultos en el menú y protegidos por ruta (`collaborationGuard`) |
 | B | Transferencia entre libros | ✅ (24-oct-2026, migración `AddBookTransfers`). Una pata `Transfer` de un asiento en cada libro, enlazadas por `counterpart_operation_id`; anular una anula la otra. `POST W/book-transfers` y «Libro que recibe» en el formulario de transferencia. Pendiente: sin comisión entre libros, y sin patrimonio consolidado de todos los libros |
 | C | Metas y Gastos compartidos de todos los círculos en una vista (`/me/goals`, `/me/shared-groups`) | ❌ descartada (8-nov-2026). Se probó y no se quiere: un espacio Personal nuevo mostraba las metas y los grupos de los demás. Metas y Gastos compartidos son del espacio abierto, solo en uno de tipo Personal: ocultos en el menú y protegidos por ruta (`collaborationGuard`) en Negocio u Otros, donde la API rechaza también listarlos (`workspaces.kind_not_shareable`) |
-| D | Invitación sin elegir espacio, gestión del círculo y salida bloqueada con deudas o fondos | ⏳ En la 1.1 |
+| D | Invitación sin elegir espacio, gestión del círculo y salida bloqueada con deudas o fondos | 🚧 Hecho: la salida bloqueada (29-dic-2026, sin migración). Falta el resto, en la 1.1 |
 | E | Frontend de tipos y transferencias | 🚧 Hecho: tipo al crear, tipo junto al nombre, menú según el tipo, eliminar (F) y la transferencia entre libros (B). Falta lo de D, en la 1.1 |
 | F | Eliminar lo que nunca se usó (ADR-024): espacios, grupos, metas, cuentas, categorías, tags y programados, con `canDelete` en las respuestas y «Eliminar» en pantalla solo cuando se puede | ✅ (24-oct-2026, sin migración). Pendiente: la carrera entre módulos sin clave foránea (crear un programado sobre una cuenta en el mismo instante en que se borra) se acepta; las importaciones y las inversiones no tienen «Eliminar» propio, siguen con descartar y cerrar |
 
@@ -122,7 +130,7 @@ Lo que una fase cerrada no hizo y sigue debiéndose. Al retomar un punto, se bor
 | Archivar un workspace | Sin fecha |
 | Foto de perfil | Sin fecha |
 | Inicio de sesión con Google o Microsoft (OQ-25) | Backlog diferido |
-| Respuesta 429 del límite de `/auth` | Sin verificar; se prueba al desplegar. El envío por SMTP real ya se probó con Gmail (confirmación y recuperación de contraseña, commit `fdb9f50`); en Production es obligatorio (1.0) |
+| Respuesta 429 del límite de `/auth` | Verificada en dev el 29-dic-2026. El envío por SMTP real ya se probó con Gmail (confirmación y recuperación de contraseña, commit `fdb9f50`); en Production es obligatorio (1.0) |
 
 ### Fase 2
 
@@ -144,7 +152,7 @@ Lo que una fase cerrada no hizo y sigue debiéndose. Al retomar un punto, se bor
 | Pendiente | Se retoma |
 |---|---|
 | Comisión de una transferencia como gasto vinculado | Hecho el 18-oct-2026: `fee` en la transferencia, gasto en «Comisiones» que se anula con ella |
-| Editar una transferencia | Sin fecha. Se anula y se registra de nuevo |
+| Editar una transferencia | Hecho el 29-dic-2026 dentro de un libro (`PATCH W/transfers/{id}`, migración `AllowNewTransferFee`). Entre libros se anula y se registra de nuevo |
 | Historial de tipos de cambio en pantalla | Fase 14. Se guarda una fila por día; la pantalla solo muestra y cambia el vigente |
 | Efecto del tipo de cambio del mes en el patrimonio (Transacciones v2) | Sin fecha. Necesita valorar el saldo de inicio de mes con el tipo de ese día; la tarjeta de patrimonio por moneda ya está |
 | Más monedas | Fase 14, con la fuente automática de tipos. El catálogo ya es uno solo (`Currency`, `GET /currencies`); faltan monedas de más de 2 decimales, más decimales en los tipos de cambio (COP o JPY frente a una base USD) y topes de monto para monedas de valor bajo |

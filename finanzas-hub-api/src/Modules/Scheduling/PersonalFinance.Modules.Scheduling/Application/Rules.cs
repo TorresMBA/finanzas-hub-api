@@ -103,7 +103,7 @@ public enum RuleStatusChange
 
 public sealed record ChangeRuleStatusCommand(Guid RuleId, RuleStatusChange Change) : ICommand<RecurringRuleResponse>;
 
-internal sealed class ChangeRuleStatusHandler(ISchedulingDb db, ScheduleReader reader, IAuditLog audit) : ICommandHandler<ChangeRuleStatusCommand, RecurringRuleResponse>
+internal sealed class ChangeRuleStatusHandler(ISchedulingDb db, ScheduleReader reader, IAuditLog audit, IClock clock) : ICommandHandler<ChangeRuleStatusCommand, RecurringRuleResponse>
 {
     public async Task<Result<RecurringRuleResponse>> HandleAsync(ChangeRuleStatusCommand command, CancellationToken cancellationToken)
     {
@@ -117,7 +117,7 @@ internal sealed class ChangeRuleStatusHandler(ISchedulingDb db, ScheduleReader r
         {
             RuleStatusChange.Pause => rule.Pause(),
             RuleStatusChange.Resume => rule.Resume(),
-            _ => rule.End(reader.Today())
+            _ => rule.End(reader.Today(), clock.UtcNow)
         };
         if (changed.IsFailure)
         {

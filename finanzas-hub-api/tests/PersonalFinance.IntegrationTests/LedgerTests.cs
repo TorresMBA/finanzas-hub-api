@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -90,6 +91,51 @@ public class LedgerTests(ApiFixture api)
         Assert.Empty((await brian.TransactionsAsync()).GetProperty("totals").EnumerateArray());
         var edit = await brian.Client.PatchAsJsonAsync($"{Books.TransactionsUrl(brian.PersonalWorkspaceId)}/{movements[0].Id()}", await ExpenseBodyAsync(brian, account.Id(), 100m));
         Assert.Equal("ledger.transaction.not_editable", await Accounts.CodeOfAsync(edit));
+    }
+
+    [Fact]
+    public async Task A_new_account_explains_the_balance_of_its_period_without_counting_as_income()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        await brian.SetRateAsync("USD", 3.70m);
+        var bank = await brian.OpenAccountAsync("BCP", 1000m);
+        var dollars = await brian.OpenAccountAsync("Dólares", 100m, currency: "USD");
+        var today = DateOnly.Parse((await brian.TransactionsAsync()).GetProperty("items")[0].GetProperty("occurredOn").GetString()!, CultureInfo.InvariantCulture);
+        string Day(int days) => today.AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var period = $"?from={Day(0)}&to={Day(0)}";
+        await brian.SpendAsync(bank.Id(), 30m, occurredOn: Day(-1));
+        await brian.SpendAsync(bank.Id(), 54m, occurredOn: Day(0));
+        await brian.SpendAsync(bank.Id(), 500m, occurredOn: Day(1));
+        await brian.Client.PostWithKeyAsync($"{Books.AccountsUrl(brian.PersonalWorkspaceId)}/{bank.Id()}/adjust-balance", new { actualBalance = 406m, occurredOn = Day(0) });
+
+        var page = await brian.TransactionsAsync(period);
+
+        // -30 + (1000 + 370) - 54 - 10 of the adjustment = 1276; what was spent the day after is not in it.
+        Assert.Equal((0m, -54m), (page.GetProperty("baseTotals").Money("income"), page.GetProperty("baseTotals").Money("net")));
+        Assert.Equal(("PEN", -30m, 1370m, -10m, 1276m), Balances(page));
+        Assert.Equal([("BCP", 1000m, 1000m), ("Dólares", 100m, 370m)], page.GetProperty("balances").GetProperty("openedAccounts").EnumerateArray()
+            .Select(account => (account.GetProperty("name").GetString()!, account.Money("amount"), account.Money("convertedAmount"))));
+
+        Assert.Equal(("USD", 0m, 100m, 0m, 100m), Balances(await brian.TransactionsAsync($"{period}&currency=USD")));
+        Assert.Equal(("PEN", -30m, 1000m, -10m, 906m), Balances(await brian.TransactionsAsync($"{period}&accountId={bank.Id()}")));
+        // The day after, neither account is new.
+        Assert.Equal(("PEN", 1276m, 0m, 0m, 776m), Balances(await brian.TransactionsAsync($"?from={Day(1)}&to={Day(1)}")));
+
+        // A list that leaves movements out, or without a period, has no balances to give.
+        foreach (var partial in new[] { "", $"{period}&type=expense", $"{period}&q=compra", $"{period}&status=voided" })
+        {
+            Assert.Equal(JsonValueKind.Null, (await brian.TransactionsAsync(partial)).GetProperty("balances").ValueKind);
+        }
+
+        // Another member asking for the account by its id learns nothing about it.
+        var ana = await api.RegisterWithActiveWorkspaceAsync("Ana");
+        Assert.Equal(("PEN", 0m, 0m, 0m, 0m), Balances(await ana.TransactionsAsync($"{period}&accountId={bank.Id()}")));
+
+        static (string?, decimal, decimal, decimal, decimal) Balances(JsonElement page)
+        {
+            var balances = page.GetProperty("balances");
+            return (balances.GetProperty("currency").GetString(), balances.Money("start"), balances.Money("opened"), balances.Money("other"), balances.Money("end"));
+        }
     }
 
     [Fact]

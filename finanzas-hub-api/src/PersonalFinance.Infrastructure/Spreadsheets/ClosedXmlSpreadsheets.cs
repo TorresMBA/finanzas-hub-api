@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using ClosedXML.Excel;
 using PersonalFinance.BuildingBlocks.Application.Abstractions;
 
@@ -8,6 +9,11 @@ namespace PersonalFinance.Infrastructure.Spreadsheets;
 internal sealed class ClosedXmlSpreadsheets : ISpreadsheets
 {
     private const int MaxSheetNameLength = 31;
+
+    // A workbook is a compressed file: a few kilobytes can expand to gigabytes, or claim the whole grid with two cells.
+    private const long MaxExpandedBytes = 50 * 1024 * 1024;
+    private const int MaxReadRows = 20_000;
+    private const int MaxReadColumns = 100;
 
     public byte[] Write(IReadOnlyList<SpreadsheetSheet> sheets)
     {
@@ -63,6 +69,15 @@ internal sealed class ClosedXmlSpreadsheets : ISpreadsheets
         try
         {
             using var stream = new MemoryStream(content);
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))
+            {
+                if (archive.Entries.Sum(entry => entry.Length) > MaxExpandedBytes)
+                {
+                    return null;
+                }
+            }
+
+            stream.Position = 0;
             using var workbook = new XLWorkbook(stream);
             var worksheet = workbook.Worksheets.FirstOrDefault();
             if (worksheet?.RangeUsed() is not { } used)
@@ -71,6 +86,11 @@ internal sealed class ClosedXmlSpreadsheets : ISpreadsheets
             }
 
             var lastColumn = used.LastColumn().ColumnNumber();
+            if (used.RowCount() > MaxReadRows || lastColumn > MaxReadColumns)
+            {
+                return null;
+            }
+
             return used.Rows()
                 .Select(row => (IReadOnlyList<string>)Enumerable.Range(1, lastColumn).Select(column => Text(row.WorksheetRow().Cell(column))).ToList())
                 .ToList();

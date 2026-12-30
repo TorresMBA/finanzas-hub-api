@@ -51,6 +51,7 @@ public class LayeringTests
         "PersonalFinance.Modules.Ledger.Application.Transfers.OtherBooks",
         // Before deleting a workspace its owner asked to delete, whether each module keeps anything of it, and then
         // what goes with it (IWorkspaceContents, ADR-024). They filter by that workspace only and answer a yes or no.
+        // Goals and shared expenses also say whether a member has something open before leaving (IMemberCommitments, ADR-023).
         "PersonalFinance.Modules.Ledger.Application.LedgerUsage",
         "PersonalFinance.Modules.Budgets.Application.BudgetsUsage",
         "PersonalFinance.Modules.Scheduling.Application.SchedulingUsage",

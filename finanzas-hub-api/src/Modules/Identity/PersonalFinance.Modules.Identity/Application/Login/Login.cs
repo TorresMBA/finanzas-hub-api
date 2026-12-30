@@ -19,12 +19,8 @@ public enum LoginFailure
 /// </summary>
 public sealed record LoginOutcome(Guid? UserId, LoginFailure? Failure)
 {
-    public Error? Error => Failure switch
-    {
-        LoginFailure.InvalidCredentials => IdentityErrors.InvalidCredentials,
-        LoginFailure.LockedOut => IdentityErrors.LockedOut,
-        _ => null
-    };
+    /// <summary>The same for every failure: saying that an account is locked would say that it exists.</summary>
+    public Error? Error => Failure is null ? null : IdentityErrors.InvalidCredentials;
 }
 
 public sealed record LoginCommand(string Email, string Password) : ICommand<LoginOutcome>;
@@ -36,11 +32,13 @@ internal sealed class LoginHandler(UserManager<User> users, IAuditLog audit) : I
         var user = await users.FindByEmailAsync(command.Email.Trim());
         if (user is null)
         {
+            SpendTheTimeOfACheck(command.Password);
             return Failed(LoginFailure.InvalidCredentials);
         }
 
         if (await users.IsLockedOutAsync(user))
         {
+            SpendTheTimeOfACheck(command.Password);
             return Failed(LoginFailure.LockedOut);
         }
 
@@ -63,6 +61,12 @@ internal sealed class LoginHandler(UserManager<User> users, IAuditLog audit) : I
 
         return new LoginOutcome(user.Id, null);
     }
+
+    private static readonly PasswordHasher<User> Hasher = new();
+    private static readonly string NobodysHash = Hasher.HashPassword(null!, Guid.NewGuid().ToString());
+
+    /// <summary>Without a password to check the answer would come sooner, and that would tell which emails have an account.</summary>
+    private static void SpendTheTimeOfACheck(string password) => Hasher.VerifyHashedPassword(null!, NobodysHash, password);
 
     // Same meter name as the platform's, which is the one the hosts export. Never tagged with who tried.
     private static readonly Counter<long> FailedLogins =

@@ -16,6 +16,7 @@ if (builder.Environment.IsProduction())
 builder.AddObservability("personal-finance-worker");
 builder.Services.AddInfrastructure(builder.Configuration);
 
+builder.Services.AddHostedService<HeartbeatJob>();
 builder.Services.AddHostedService<PurgeExpiredIdempotencyKeysJob>();
 builder.Services.AddHostedService<SendEmailsJob>();
 builder.Services.AddHostedService<SendWhatsAppJob>();

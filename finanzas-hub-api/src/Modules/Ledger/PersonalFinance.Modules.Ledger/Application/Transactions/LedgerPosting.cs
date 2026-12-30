@@ -27,8 +27,17 @@ internal sealed class LedgerPosting(
     private const string AuditModule = "ledger";
     private const string AuditOperation = "operation";
 
+    private static readonly Error CurrencyMismatch =
+        Error.BusinessRule("ledger.transaction.currency_mismatch", "The account must have the same currency as the amount.");
+
     public async Task<Result<Guid>> PostTransactionAsync(LedgerTransactionRequest request, CancellationToken cancellationToken)
     {
+        if (request.Currency is { } currency
+            && await db.Accounts.AnyAsync(account => account.Id == request.AccountId && account.Currency != currency, cancellationToken))
+        {
+            return CurrencyMismatch;
+        }
+
         var posted = await postTransaction.HandleAsync(
             new PostTransactionCommand(
                 request.IsExpense ? TransactionType.Expense : TransactionType.Income, request.AccountId, request.Amount, request.CategoryId, request.OccurredOn,
@@ -156,12 +165,17 @@ internal sealed class LedgerPosting(
     }
 
     public async Task<Result<Guid>> PostRefundAsync(
-        Guid accountId, decimal amount, Guid categoryId, DateOnly occurredOn, string description, CancellationToken cancellationToken)
+        Guid accountId, decimal amount, string currency, Guid categoryId, DateOnly occurredOn, string description, CancellationToken cancellationToken)
     {
         // The owner filter makes an account of someone else indistinguishable from one that does not exist.
         if (await db.Accounts.SingleOrDefaultAsync(candidate => candidate.Id == accountId, cancellationToken) is not { } account)
         {
             return LedgerErrors.AccountNotFound;
+        }
+
+        if (account.Currency != currency)
+        {
+            return CurrencyMismatch;
         }
 
         var category = await reader.ValidateCategoryAsync(TransactionType.Expense, categoryId, null, cancellationToken);

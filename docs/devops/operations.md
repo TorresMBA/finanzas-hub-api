@@ -21,7 +21,7 @@ pg_restore --no-owner --dbname=personal_hub_restaurada <copia>.dump
 | — | — | Pendiente de la primera |
 
 - **A diario** (el timer del servidor). Antes de una migración delicada, una a mano.
-- Guárdalas cifradas, fuera del servidor y con acceso restringido. Conserva al menos 7 diarias y 4 semanales.
+- Guárdalas cifradas, fuera del servidor y con acceso restringido. **Pendiente en Mercury:** hoy restic escribe en un segundo disco de la misma máquina, que cubre un borrado o un fallo del SSD, pero no un robo o un incendio; falta un segundo repositorio remoto. Conserva al menos 7 diarias y 4 semanales.
 - **Prueba a restaurar** de vez en cuando en una base aparte: una copia que nunca se restauró no es una copia.
 - Restaurar una copia con otras claves de Data Protection cierra todas las sesiones e invalida los enlaces de correo pendientes; es lo esperado.
 

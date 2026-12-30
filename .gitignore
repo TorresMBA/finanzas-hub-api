@@ -3,6 +3,7 @@
 
 # The frontend is its own git repository (github.com/TorresMBA/finanzas-hub-web), checked out here.
 finanzas-hub-web/
+finanzas-hub-bot/
 
 # Visual Studio
 .vs/

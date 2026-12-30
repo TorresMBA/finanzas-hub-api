@@ -148,6 +148,19 @@ public class ImportsTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task A_workbook_that_claims_the_whole_grid_is_refused_without_reading_it()
+    {
+        using var workbook = new ClosedXML.Excel.XLWorkbook();
+        var sheet = workbook.AddWorksheet("Hoja");
+        sheet.Cell(1, 1).Value = "Fecha";
+        sheet.Cell(1_048_576, 16_384).Value = "x";
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+
+        Assert.Null(await api.ExecuteAsync(services => Task.FromResult(services.GetRequiredService<ISpreadsheets>().ReadFirstSheet(stream.ToArray()))));
+    }
+
+    [Fact]
     public async Task A_statement_saved_as_an_Excel_workbook_is_read_like_its_csv()
     {
         var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
