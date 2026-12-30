@@ -67,7 +67,7 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 
 <!-- generated:start -->
 
-> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20261025005934_AddBookTransfers`.
+> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20261230001514_AllowNewTransferFee`.
 
 **47 tablas** en 12 esquemas, **56 índices** secundarios, **27 claves foráneas** y **54 restricciones CHECK**.
 
@@ -789,7 +789,7 @@ The business fact a person sees as "a transaction". Its entries are what moves t
 | Nombre | Columnas | Único | Filtro |
 |---|---|---|---|
 | `ix_operations_owner_user_id_category_id_occurred_on` | `owner_user_id`, `category_id`, `occurred_on` | no |  |
-| `ix_operations_source_module_source_type_source_id` | `source_module`, `source_type`, `source_id` | sí | `source_id IS NOT NULL` |
+| `ix_operations_source_module_source_type_source_id` | `source_module`, `source_type`, `source_id` | sí | `source_id IS NOT NULL AND (source_type <> 'transfer_fee' OR status <> 'Voided')` |
 | `ix_operations_workspace_id_owner_user_id_occurred_on_id` | `workspace_id`, `owner_user_id`, `occurred_on`, `id` (con orden descendente) | no |  |
 
 | Restricción CHECK | Condición |

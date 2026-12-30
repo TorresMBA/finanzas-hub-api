@@ -81,7 +81,7 @@ public class TransfersCardsAndRatesTests
     }
 
     [Fact]
-    public void A_transfer_is_voided_and_registered_again_never_edited_or_tagged()
+    public void A_transfer_does_not_become_an_expense_nor_is_tagged_or_confirmed()
     {
         var (bcp, interbank) = (Bank("BCP"), Bank("Interbank"));
         var transfer = Operation.PostTransfer(bcp, interbank, 500m, null, Today, null, null, Now).Value;
@@ -89,6 +89,34 @@ public class TransfersCardsAndRatesTests
         Assert.Equal("ledger.transaction.not_editable", transfer.Edit(OperationKind.Expense, bcp, 400m, Guid.NewGuid(), Today, "Otra", null, null).Error.Code);
         Assert.Equal("ledger.transaction.not_editable", transfer.SetTags([Guid.NewGuid()]).Error.Code);
         Assert.Equal("ledger.transaction.not_pending", transfer.Confirm().Error.Code);
+    }
+
+    [Fact]
+    public void A_transfer_is_edited_in_place_unless_it_belongs_to_a_module_to_two_books_or_is_voided()
+    {
+        var (bcp, interbank, old) = (Bank("BCP"), Bank("Interbank"), Bank("Vieja"));
+        Operation Transfer() => Operation.PostTransfer(bcp, old, 500m, null, Today, "Ahorro", null, Now).Value;
+        string CodeOf(Operation operation, Account from, Account to) => operation.EditTransfer(from, to, 300m, null, Today, null, null).Error.Code;
+
+        // The account it already had may be archived since; one it did not have may not.
+        var transfer = Transfer();
+        old.Archive(Now);
+        Assert.True(transfer.EditTransfer(interbank, old, 300m, null, Today.AddDays(-1), "Ahorro de octubre", null).IsSuccess);
+        Assert.Equal((0m, -300m, 300m), (Balance(bcp, transfer), Balance(interbank, transfer), Balance(old, transfer)));
+        Assert.All(transfer.Entries, entry => Assert.Equal(Today.AddDays(-1), entry.OccurredOn));
+        Assert.Equal("ledger.account.archived", CodeOf(transfer, old, bcp));
+        Assert.Equal((-300m, 300m), (Balance(interbank, transfer), Balance(old, transfer)));
+
+        var ofGoal = Operation.PostTransfer(bcp, interbank, 500m, null, Today, null, null, Now).Value;
+        ofGoal.AttributeTo("goals", "contribution", Guid.NewGuid());
+        Assert.Equal("ledger.transaction.owned_by_module", CodeOf(ofGoal, bcp, interbank));
+
+        var business = Account.Open(Guid.NewGuid(), Brian, "Caja", AccountType.Cash, "PEN", null, Now).Value;
+        var leg = Operation.PostBookTransfer(bcp, business, 500m, null, Today, null, null, Now).Value.Leaving;
+        Assert.Equal("ledger.transfer.not_editable", CodeOf(leg, bcp, interbank));
+
+        transfer.Void(null, Now);
+        Assert.Equal("ledger.transaction.voided", CodeOf(transfer, interbank, bcp));
     }
 
     [Fact]

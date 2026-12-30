@@ -90,6 +90,7 @@ internal sealed class OperationConfiguration : IEntityTypeConfiguration<Operatio
         builder.Property(operation => operation.ManualFxRate).HasColumnType("numeric(18,8)");
         builder.Ignore(operation => operation.IsEffective);
         builder.Ignore(operation => operation.IsTransaction);
+        builder.Ignore(operation => operation.IsEditable);
         // No foreign key: the two legs of a transfer between books point at each other and are inserted together.
         builder.Ignore(operation => operation.IsBookTransferLeg);
         builder.Property<uint>("Version").IsRowVersion();
@@ -98,8 +99,10 @@ internal sealed class OperationConfiguration : IEntityTypeConfiguration<Operatio
         builder.HasIndex(operation => new { operation.WorkspaceId, operation.OwnerUserId, operation.OccurredOn, operation.Id }).IsDescending(false, false, true, true);
         builder.HasIndex(operation => new { operation.OwnerUserId, operation.CategoryId, operation.OccurredOn });
 
-        // What makes a module's posting idempotent: one operation per thing that originated it.
-        builder.HasIndex(operation => new { operation.SourceModule, operation.SourceType, operation.SourceId }).IsUnique().HasFilter("source_id IS NOT NULL");
+        // What makes a module's posting idempotent: one operation per thing that originated it. A transfer has one fee in
+        // force, but may have had others: editing it can take the fee away and charge one again.
+        builder.HasIndex(operation => new { operation.SourceModule, operation.SourceType, operation.SourceId }).IsUnique()
+            .HasFilter("source_id IS NOT NULL AND (source_type <> 'transfer_fee' OR status <> 'Voided')");
 
         builder.HasMany(operation => operation.Entries).WithOne().HasForeignKey(entry => entry.OperationId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(operation => operation.Entries).UsePropertyAccessMode(PropertyAccessMode.Field);

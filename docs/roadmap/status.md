@@ -82,7 +82,7 @@ Paquetes de .NET a la 10.0.16 por dos vulnerabilidades de denegación de servici
 
 Fase 14, porciones D y E del ADR-023, plantillas de WhatsApp aprobadas por Meta (y encender `WhatsApp:Enabled`), 2FA, cifrar las claves de Data Protection, y que el login no distinga una cuenta bloqueada de una que no existe.
 
-El orden, en tres versiones (1.1, 1.2 y 1.3), está aprobado en [plan-webapp.md](plan-webapp.md). De la 1.1 están hechos la salida bloqueada con deudas o fondos, la salud del Worker, el saldo inicial en Transacciones y los formatos de Preferencias (29-dic-2026).
+El orden, en tres versiones (1.1, 1.2 y 1.3), está aprobado en [plan-webapp.md](plan-webapp.md). De la 1.1 están hechos la salida bloqueada con deudas o fondos, la salud del Worker, el saldo inicial en Transacciones, los formatos de Preferencias y editar una transferencia (29-dic-2026).
 
 El bot en Node (WhatsApp, Telegram, Discord) queda descartado de momento (29-dic-2026): el trabajo se centra en la webapp.
 
@@ -146,7 +146,7 @@ Lo que una fase cerrada no hizo y sigue debiéndose. Al retomar un punto, se bor
 | Pendiente | Se retoma |
 |---|---|
 | Comisión de una transferencia como gasto vinculado | Hecho el 18-oct-2026: `fee` en la transferencia, gasto en «Comisiones» que se anula con ella |
-| Editar una transferencia | Sin fecha. Se anula y se registra de nuevo |
+| Editar una transferencia | Hecho el 29-dic-2026 dentro de un libro (`PATCH W/transfers/{id}`, migración `AllowNewTransferFee`). Entre libros se anula y se registra de nuevo |
 | Historial de tipos de cambio en pantalla | Fase 14. Se guarda una fila por día; la pantalla solo muestra y cambia el vigente |
 | Efecto del tipo de cambio del mes en el patrimonio (Transacciones v2) | Sin fecha. Necesita valorar el saldo de inicio de mes con el tipo de ese día; la tarjeta de patrimonio por moneda ya está |
 | Más monedas | Fase 14, con la fuente automática de tipos. El catálogo ya es uno solo (`Currency`, `GET /currencies`); faltan monedas de más de 2 decimales, más decimales en los tipos de cambio (COP o JPY frente a una base USD) y topes de monto para monedas de valor bajo |

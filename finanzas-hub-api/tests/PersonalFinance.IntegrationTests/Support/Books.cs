@@ -96,6 +96,12 @@ public static class Books
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
+    public static Task<HttpResponseMessage> EditTransferAsync(
+        this TestAccount person, Guid transferId, Guid fromAccountId, Guid toAccountId, decimal amount, decimal? destinationAmount = null, decimal? fee = null,
+        string occurredOn = "2026-10-12") =>
+        person.Client.PatchAsJsonAsync(
+            $"{TransfersUrl(person.PersonalWorkspaceId)}/{transferId}", new { fromAccountId, toAccountId, amount, destinationAmount, occurredOn, fee });
+
     public static Task<HttpResponseMessage> PayCardAsync(
         this TestAccount person, Guid cardId, Guid fromAccountId, decimal amount, decimal? sourceAmount = null, string occurredOn = "2026-10-12", Guid? workspaceId = null) =>
         person.Client.PostWithKeyAsync(

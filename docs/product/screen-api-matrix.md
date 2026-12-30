@@ -15,6 +15,7 @@ Permisos: **D** dueño, **P** participante, **M** miembro del workspace, **A** A
 | Transacciones | GetTransactions | `GET W/transactions` | Ledger | Operation, Entry | — | D | — |
 | Transacciones | PostTransaction | `POST W/transactions` | Ledger | Operation, Entry | OperationPosted | D | — |
 | Transacciones | PostTransfer | `POST W/transfers` | Ledger | Operation, Entry | OperationPosted | D | — |
+| Transacciones | EditTransfer (dentro de un libro) | `PATCH W/transfers/{id}` | Ledger | Operation, Entry | OperationChanged (solo la comisión) | D | — |
 | Transacciones | PostBookTransfer | `POST W/book-transfers` | Ledger | Operation, Entry (una pata por libro) | — | D | Destino: `GET {otro espacio}/accounts` |
 | Transacciones | EditTransaction (incluye las etiquetas) | `PATCH W/transactions/{id}` | Ledger | Operation | OperationChanged | D | — |
 | Transacciones | ConfirmTransaction, VoidTransaction | `POST W/transactions/{id}/confirm`, `POST W/transactions/{id}/void` | Ledger | Operation | OperationVoided | D | — |

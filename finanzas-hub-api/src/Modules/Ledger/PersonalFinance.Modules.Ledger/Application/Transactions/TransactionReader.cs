@@ -53,7 +53,7 @@ public sealed record OriginalPriceResponse(decimal Amount, string Currency, deci
 /// The account the amounts refer to. For a transfer, the origin; or the account the list was filtered by, so the
 /// same transfer reads as money in from its destination.
 /// </param>
-/// <param name="IsEditable">True only for an income or an expense that is not voided.</param>
+/// <param name="IsEditable">True for an income, an expense or a transfer within one book, unless it is voided or another module registered it.</param>
 /// <param name="Transfer">Present exactly when the kind is Transfer.</param>
 /// <param name="FundedByGoal">An expense paid with what was saved for a goal.</param>
 public sealed record TransactionResponse(
@@ -122,7 +122,7 @@ internal sealed class TransactionReader(ILedgerDb db, ICategoryLookup categories
             entry.AccountId, known.NameOf(entry.AccountId),
             category,
             operation.Tags.Where(tag => known.Tags.ContainsKey(tag.TagId)).Select(tag => known.Tags[tag.TagId]).Order(StringComparer.Ordinal).ToList(),
-            operation is { IsTransaction: true, IsEffective: true, SourceModule: null },
+            operation.IsEditable,
             operation.CreatedAt, operation.VoidReason, transfer, operation.FundedByGoalId != null, conversion, originalPrice);
     }
 

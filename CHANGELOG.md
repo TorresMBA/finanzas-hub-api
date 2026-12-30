@@ -7,6 +7,7 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 ### Añadido
 
 - Transacciones explica el saldo del mes: «Saldo al empezar el mes», «Cuentas abiertas este mes», con su detalle por cuenta, y «Saldo actual». El saldo inicial de una cuenta sigue sin contar como ingreso, pero ya no parece que falte dinero. No se muestran cuando un filtro deja fuera movimientos, salvo el de cuenta y el de moneda. En la API, `GET W/transactions` devuelve `balances`.
+- Una transferencia entre dos cuentas de un mismo libro se puede editar: cuentas, montos, fecha, textos y comisión. Antes había que anularla y registrarla de nuevo, y así sigue siendo entre dos libros. En la API, `PATCH W/transfers/{id}`, e `isEditable` ya es verdadero en esas transferencias. Trae la migración `AllowNewTransferFee`, que solo cambia un índice.
 
 ### Corregido
 
