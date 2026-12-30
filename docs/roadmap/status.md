@@ -70,6 +70,10 @@ Se retira `tools/backup.sh` y su paso en «Deploy prod». Mercury ya copia sus b
 
 Paquetes de .NET a la 10.0.16 por dos vulnerabilidades de denegación de servicio (CVE-2026-133289 y CVE-2026-136581). El arreglo exige también que la imagen base del servidor traiga el runtime 10.0.16 ([CHANGELOG.md](../../CHANGELOG.md)). En local, los 314 tests del backend en verde.
 
+### 1.1.0 (29-dic-2026, API, Worker y web)
+
+Seis de las ocho mejoras de la 1.1 del [plan](plan-webapp.md) y las correcciones de una auditoría de seguridad, de funcionamiento y de la web en navegador ([CHANGELOG.md](../../CHANGELOG.md)). Trae la migración `AllowNewTransferFee`. En local: 321 tests del backend, 164 de la web y 35 E2E en verde. Se despliega primero la API y después la web.
+
 ### Lo que falta para dar la 1.0 por buena en Mercury
 
 | Pendiente | Cómo |
