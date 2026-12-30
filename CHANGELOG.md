@@ -10,6 +10,7 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ### Corregido
 
+- La web aplica el formato de fecha, la región y el día en que empieza la semana elegidos en Preferencias; antes los guardaba y no los usaba. La región cambia la hora («p. m.» o «PM»); los números se escriben igual en las dos. La aplicación sigue en español.
 - Nadie sale de un espacio, ni lo sacan, mientras deba o le deban en un gasto compartido o tenga dinero en una meta. Antes la deuda quedaba abierta sin que esa persona pudiera verla ni pagarla. Tampoco se puede cargar un gasto a quien ya salió ni anular un pago suyo.
 - El Worker aparece `unhealthy` en Docker cuando no llega a su base o le faltan migraciones. Antes, con WhatsApp apagado, aparecía `healthy` aunque fallaran los demás jobs.
 
