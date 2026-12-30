@@ -4,6 +4,10 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+### Añadido
+
+- Transacciones explica el saldo del mes: «Saldo al empezar el mes», «Cuentas abiertas este mes», con su detalle por cuenta, y «Saldo actual». El saldo inicial de una cuenta sigue sin contar como ingreso, pero ya no parece que falte dinero. No se muestran cuando un filtro deja fuera movimientos, salvo el de cuenta y el de moneda. En la API, `GET W/transactions` devuelve `balances`.
+
 ### Corregido
 
 - Nadie sale de un espacio, ni lo sacan, mientras deba o le deban en un gasto compartido o tenga dinero en una meta. Antes la deuda quedaba abierta sin que esa persona pudiera verla ni pagarla. Tampoco se puede cargar un gasto a quien ya salió ni anular un pago suyo.

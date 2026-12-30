@@ -60,6 +60,14 @@ Diferido: el evento `AccountArchived` (con su primer consumidor); el aviso de ve
 - **Valor en moneda base.** Al registrar o editar una operación, cada asiento en otra moneda guarda `base_amount`, `fx_rate` y `fx_rate_date` con el tipo de cambio que regía en su fecha, para que el total de un mes pasado no cambie cuando cambia el tipo. Un asiento sin tipo de cambio para su fecha queda sin valor propio y se valora al vigente. Los saldos y el patrimonio se valoran siempre al vigente.
 - Una moneda sin tipo de cambio queda fuera de todo total en moneda base, y la respuesta dice cuál es (`missingRates`): un total nunca finge estar completo.
 
+### Saldos del periodo (29-dic-2026)
+
+`GET W/transactions` devuelve `balances` cuando el listado cubre todos los movimientos de un periodo: con `from` y `to`, y sin más filtro que la cuenta o la moneda. Con otro filtro es null, porque los saldos no cuadrarían con los totales.
+
+- `start + opened + neto del periodo + other = end`. `opened` es la suma de los `OpeningBalance` del periodo, con su detalle en `openedAccounts`: no son ingresos y se dicen aparte.
+- `other` es lo que movió el saldo sin ser nada de eso: ajustes, dinero hacia una meta u otro libro, movimientos de una cuenta fuera del patrimonio y cambios del tipo de cambio. La web lo muestra solo si no es cero.
+- Cuentan las mismas cuentas que en el patrimonio, o solo la del filtro. Se valoran al tipo de cambio vigente, como los saldos; con filtro de moneda no se convierte nada. Lo calcula `PeriodBalanceReader`.
+
 ### Divisas en Transacciones (18-oct-2026)
 
 - **Catálogo de monedas.** `Currency` (BuildingBlocks) es la única lista: código, decimales, símbolo y nombre. `GET /api/v1/currencies` la publica y el web la usa para escribir montos (`useCurrencies`) y para elegir moneda en Cuentas y en la configuración inicial. Añadir una moneda de 0 a 2 decimales es añadir una línea ahí; más decimales, cripto como divisa, más decimales en los tipos de cambio y la fuente automática siguen pendientes (fase 14).
