@@ -45,10 +45,15 @@ public class RecurringRuleTests
         Assert.Equal("scheduling.occurrence.not_found", rule.Record(new DateOnly(2026, 10, 6), OccurrenceStatus.Skipped, null, 0m, Now).Error.Code);
         Assert.Equal(new DateOnly(2026, 11, 5), rule.NextPendingFrom(october));
 
-        Assert.True(rule.End(new DateOnly(2026, 10, 13)).IsSuccess);
+        Assert.True(rule.End(new DateOnly(2026, 10, 13), Now).IsSuccess);
         Assert.Equal((RuleStatus.Ended, new DateOnly(2026, 10, 13)), (rule.Status, rule.EndsOn));
         Assert.Empty(rule.DatesBetween(new DateOnly(2026, 10, 14), new DateOnly(2027, 12, 31)));
         Assert.Single(rule.Occurrences);
+
+        // Ended before it started, its first day never comes due.
+        var early = Rule(RuleFrequency.Monthly, october);
+        Assert.True(early.End(new DateOnly(2026, 10, 1), Now).IsSuccess);
+        Assert.Equal((october, OccurrenceStatus.Skipped, true), (early.EndsOn, early.OccurrenceOn(october)?.Status, early.IsUnused));
 
         // A single payment is over the moment it is settled.
         var once = Rule(RuleFrequency.Once, october);

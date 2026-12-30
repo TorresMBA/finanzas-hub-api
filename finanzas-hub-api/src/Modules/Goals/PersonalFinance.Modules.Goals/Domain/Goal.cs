@@ -371,14 +371,15 @@ public sealed class Goal : AggregateRoot
 
     /// <summary>
     /// Brings back to the goal the money of a withdrawal whose expense was voided: it was never spent. Not on a
-    /// cancelled goal, whose money already went back to its owners; there it stays in the account it was spent from.
+    /// cancelled goal, whose money already went back to its owners, nor for someone who left it, who could not take the
+    /// money out again: there it stays in the account it was spent from.
     /// </summary>
     /// <returns>The withdrawal, or null when there is nothing to bring back.</returns>
     public GoalContribution? RestoreSpent(Guid userId, Guid expenseOperationId, DateTimeOffset now)
     {
         var withdrawal = _contributions.FirstOrDefault(candidate =>
             candidate.ExpenseOperationId == expenseOperationId && candidate.UserId == userId && candidate.Type == ContributionType.Withdrawal);
-        if (withdrawal is null || withdrawal.IsVoided || Status == GoalStatus.Cancelled)
+        if (withdrawal is null || withdrawal.IsVoided || Status == GoalStatus.Cancelled || ActiveParticipant(userId) is null)
         {
             return null;
         }

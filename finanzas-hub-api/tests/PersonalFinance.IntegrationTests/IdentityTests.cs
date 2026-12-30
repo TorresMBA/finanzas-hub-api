@@ -109,9 +109,14 @@ public class IdentityTests(ApiFixture api)
         var fifth = await browser.PostAsJsonAsync("/api/v1/auth/login", new { email = brian.Email, password = "Otra-Clave-Larga-1" });
         var withTheRightOne = await browser.PostAsJsonAsync("/api/v1/auth/login", new { email = brian.Email, password = Accounts.Password });
 
-        Assert.Equal("auth.locked_out", await Accounts.CodeOfAsync(fifth));
+        // Locked, and it does not say so: that would tell which emails have an account.
+        Assert.Equal("auth.invalid_credentials", await Accounts.CodeOfAsync(fifth));
         Assert.Equal(HttpStatusCode.Unauthorized, withTheRightOne.StatusCode);
-        Assert.Equal("auth.locked_out", await Accounts.CodeOfAsync(withTheRightOne));
+        Assert.Equal("auth.invalid_credentials", await Accounts.CodeOfAsync(withTheRightOne));
+
+        // Nor does registering with a made-up invitation.
+        var taken = await Accounts.PostRegisterAsync(api.BrowserClient(), brian.Email, "Brian", invitationToken: "no-such-invitation");
+        Assert.Equal("workspaces.invitation.not_found", await Accounts.CodeOfAsync(taken));
     }
 
     [Fact]

@@ -14,6 +14,24 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 - La web aplica el formato de fecha, la región y el día en que empieza la semana elegidos en Preferencias; antes los guardaba y no los usaba. La región cambia la hora («p. m.» o «PM»); los números se escriben igual en las dos. La aplicación sigue en español.
 - Nadie sale de un espacio, ni lo sacan, mientras deba o le deban en un gasto compartido o tenga dinero en una meta. Antes la deuda quedaba abierta sin que esa persona pudiera verla ni pagarla. Tampoco se puede cargar un gasto a quien ya salió ni anular un pago suyo.
 - El Worker aparece `unhealthy` en Docker cuando no llega a su base o le faltan migraciones. Antes, con WhatsApp apagado, aparecía `healthy` aunque fallaran los demás jobs.
+- Un correo mal escrito (`ana..b@…`) ya no detiene el envío de todos los demás. Además, no se puede invitar ni registrar una dirección así.
+- Un rescate de una inversión no se puede fechar antes de su último aporte o rescate. Antes podía cerrar la inversión con dinero dentro.
+- Un gasto compartido, o su pago, solo entra en una cuenta con la moneda del grupo. Antes 100 dólares podían entrar como 100 soles.
+- Dos personas, o dos pestañas, que pagan, retiran o rescatan a la vez ya no cuentan dos veces el mismo dinero.
+- Anular un gasto pagado con una meta de la que ya saliste no devuelve el dinero a esa meta: se queda en tu cuenta.
+- Un programado terminado antes de empezar ya no aparece como pendiente al llegar su primera fecha.
+
+### Seguridad
+
+- Un Excel manipulado de pocos kilobytes ya no puede agotar la memoria de la API al importarlo. Se rechaza un libro con más de 20 000 filas, 100 columnas o 50 MB descomprimido.
+- El login responde lo mismo, y tarda parecido, con un correo desconocido, una contraseña errónea o una cuenta bloqueada. `auth.locked_out` deja de existir.
+- El registro comprueba la invitación antes que nada: con una inventada ya no se puede saber qué correos tienen cuenta.
+- Al quitar a alguien de un espacio, o al salir, se revocan las invitaciones pendientes que envió.
+- La conexión en tiempo real (`/hubs`) también comprueba el `Origin`.
+
+### Configuración (para quien despliega)
+
+- La migración `AllowNewTransferFee` es compatible con el código de la 1.0.4: para volver atrás basta con la imagen anterior. No ejecutes su `Down`, que falla si alguna transferencia ya tuvo dos comisiones.
 
 ## [1.0.4] - 2026-12-29
 

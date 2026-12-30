@@ -171,6 +171,10 @@ public class SharedExpensesTests(ApiFixture api)
         // Later he puts the market in BCP: the whole 100, once. Juan cannot, and does not see whether Brian did.
         var link = $"{expenses}/{market.Id()}/link-account";
         Assert.Equal("shared.expense.account_of_payer_only", await Accounts.CodeOfAsync(await juan.Client.PostWithKeyAsync(link, new { accountId = bcp, categoryId = food })));
+
+        // The 100 are soles: they do not go into an account in dollars as if they were dollars.
+        var dollars = (await brian.OpenAccountAsync("Dólares", 1000m, currency: "USD")).Id();
+        Assert.Equal("ledger.transaction.currency_mismatch", await Accounts.CodeOfAsync(await brian.Client.PostWithKeyAsync(link, new { accountId = dollars, categoryId = food })));
         var linked = await PostAsync(brian, link, new { accountId = bcp, categoryId = food });
         Assert.False(Expense(linked, "Mercado").GetProperty("canLinkAccount").GetBoolean());
         Assert.True(Expense(linked, "Cena").GetProperty("canLinkAccount").GetBoolean());

@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
 using PersonalFinance.BuildingBlocks.Domain;
@@ -51,7 +52,7 @@ public sealed class Invitation : AggregateRoot
     public static Result<(Invitation Invitation, string Token)> Create(Guid workspaceId, string? email, WorkspaceRole role, Guid invitedByUserId, DateTimeOffset now)
     {
         var normalized = NormalizeEmail(email);
-        if (normalized.Length is < 3 or > 254 || normalized.Count(character => character == '@') != 1)
+        if (normalized.Length is < 3 or > 254 || !MailAddress.TryCreate(normalized, out var address) || address.Address != normalized)
         {
             return Error.Validation("workspaces.invitation.email_invalid", "The email address is not valid.");
         }
@@ -82,7 +83,8 @@ public sealed class Invitation : AggregateRoot
 
     public bool IsOpen(DateTimeOffset now) => Status == InvitationStatus.Pending && now < ExpiresAt;
 
-    public Result Accept(Guid userId, string userEmail, DateTimeOffset now)
+    /// <summary>Whether the person with that email can use it now.</summary>
+    public Result CanBeAcceptedBy(string userEmail, DateTimeOffset now)
     {
         if (!IsOpen(now))
         {
@@ -92,6 +94,17 @@ public sealed class Invitation : AggregateRoot
         if (NormalizeEmail(userEmail) != Email)
         {
             return Error.Forbidden("workspaces.invitation.other_recipient", "This invitation was sent to a different email address.");
+        }
+
+        return Result.Success();
+    }
+
+    public Result Accept(Guid userId, string userEmail, DateTimeOffset now)
+    {
+        var allowed = CanBeAcceptedBy(userEmail, now);
+        if (allowed.IsFailure)
+        {
+            return allowed;
         }
 
         Status = InvitationStatus.Accepted;

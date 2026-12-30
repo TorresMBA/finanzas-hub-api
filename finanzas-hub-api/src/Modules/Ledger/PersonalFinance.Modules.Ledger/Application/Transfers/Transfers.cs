@@ -40,11 +40,14 @@ public sealed record EditTransferCommand(
     decimal? Fee)
     : ICommand<TransactionResponse>;
 
-internal sealed class EditTransferHandler(ILedgerDb db, TransferPoster poster, ExchangeRateBook rates, TransactionReader reader, IAuditLog audit, IClock clock)
+internal sealed class EditTransferHandler(
+    ILedgerDb db, TransferPoster poster, ExchangeRateBook rates, TransactionReader reader, IRowLock rows, IAuditLog audit, IClock clock)
     : ICommandHandler<EditTransferCommand, TransactionResponse>
 {
     public async Task<Result<TransactionResponse>> HandleAsync(EditTransferCommand command, CancellationToken cancellationToken)
     {
+        // Two edits at once take turns, so the second one sees the fee the first one charged.
+        await rows.LockAsync<Operation>(command.TransferId, cancellationToken);
         if (await db.FindOperationAsync(command.TransferId, cancellationToken) is not { } transfer)
         {
             return LedgerErrors.TransactionNotFound;
@@ -65,6 +68,9 @@ internal sealed class EditTransferHandler(ILedgerDb db, TransferPoster poster, E
             return edited.Error;
         }
 
+        // The amounts and the fee are rows of their own. Touching the transfer makes a void that did not see this edit
+        // conflict (409), instead of leaving behind a fee nobody could void.
+        db.Operations.Entry(transfer).Property(saved => saved.Description).IsModified = true;
         await rates.ValueAsync(transfer, cancellationToken);
         audit.Record(new AuditEntry("ledger", "ledger.transfer.edited", "operation", transfer.Id)
         {

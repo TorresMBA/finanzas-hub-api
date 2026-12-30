@@ -323,6 +323,12 @@ public sealed class Holding : AggregateRoot, IOwned
             return valid.Error;
         }
 
+        // Worked out on an earlier day, it would ignore the money that came or went since, and could close it with money inside.
+        if (_movements.Count > 0 && occurredOn < _movements.Max(movement => movement.OccurredOn))
+        {
+            return Error.BusinessRule("investments.withdrawal_before_movement", "A redemption cannot be dated before the latest contribution or redemption.");
+        }
+
         var value = ValueOn(occurredOn);
         if (amount > value)
         {

@@ -9,10 +9,8 @@ internal static class IdentityErrors
 {
     public static readonly Error Unauthenticated = Error.Unauthorized("auth.unauthenticated", "Authentication is required.");
 
-    /// <summary>The same answer for an unknown email and for a wrong password, so neither can be told apart.</summary>
+    /// <summary>The same answer for an unknown email, a wrong password and a locked account, so none can be told apart.</summary>
     public static readonly Error InvalidCredentials = Error.Unauthorized("auth.invalid_credentials", "The email or the password is not correct.");
-
-    public static readonly Error LockedOut = Error.Unauthorized("auth.locked_out", "Too many failed attempts. Try again in a few minutes.");
 
     public static readonly Error InvitationRequired =
         Error.Forbidden("identity.invitation_required", "An account can only be created from an invitation. Ask a member to invite you.");

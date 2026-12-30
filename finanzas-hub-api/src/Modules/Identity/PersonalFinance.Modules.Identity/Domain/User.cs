@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using Microsoft.AspNetCore.Identity;
 using PersonalFinance.BuildingBlocks.Domain;
 
@@ -23,7 +24,7 @@ public sealed class User : IdentityUser<Guid>
     public static Result<User> Create(string? email, string? displayName, DateTimeOffset now)
     {
         var normalizedEmail = email?.Trim() ?? string.Empty;
-        if (normalizedEmail.Length is < 3 or > 254 || normalizedEmail.Count(character => character == '@') != 1)
+        if (normalizedEmail.Length is < 3 or > 254 || !MailAddress.TryCreate(normalizedEmail, out var address) || address.Address != normalizedEmail)
         {
             return Error.Validation("identity.email_invalid", "The email address is not valid.");
         }

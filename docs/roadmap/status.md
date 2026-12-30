@@ -80,9 +80,11 @@ Paquetes de .NET a la 10.0.16 por dos vulnerabilidades de denegación de servici
 
 ### Pendiente para la 1.1
 
-Fase 14, porciones D y E del ADR-023, plantillas de WhatsApp aprobadas por Meta (y encender `WhatsApp:Enabled`), 2FA, cifrar las claves de Data Protection, y que el login no distinga una cuenta bloqueada de una que no existe.
+Fase 14, porciones D y E del ADR-023, plantillas de WhatsApp aprobadas por Meta (y encender `WhatsApp:Enabled`), 2FA y cifrar las claves de Data Protection.
 
-El orden, en tres versiones (1.1, 1.2 y 1.3), está aprobado en [plan-webapp.md](plan-webapp.md). De la 1.1 están hechos la salida bloqueada con deudas o fondos, la salud del Worker, el saldo inicial en Transacciones, los formatos de Preferencias y editar una transferencia (29-dic-2026).
+El orden, en tres versiones (1.1, 1.2 y 1.3), está aprobado en [plan-webapp.md](plan-webapp.md). De la 1.1 están hechos la salida bloqueada con deudas o fondos, la salud del Worker, el saldo inicial en Transacciones, los formatos de Preferencias, editar una transferencia y el login que no revela cuentas (29-dic-2026).
+
+La auditoría previa a la 1.1.0 (29-dic-2026) corrigió lo grave, que está en el [CHANGELOG](../../CHANGELOG.md). Dejó anotado, sin corregir: tope diario de invitaciones; aceptar una invitación no exige el correo confirmado; cerrar sesión solo borra la cookie de ese navegador y la sesión no tiene duración máxima; los fallos al cambiar la contraseña no cuentan para el bloqueo; el enlace de recuperación dura 24 horas; el token de invitación viaja en la ruta y puede quedar en los registros del proxy; la carrera entre sacar a alguien y registrarle un gasto en el mismo instante; el reenvío del código de WhatsApp no tiene tope (antes de encender `WhatsApp:Enabled`); y, en Transacciones, «Otros» puede incluir una diferencia cuando falta el tipo de cambio de una moneda.
 
 El bot en Node (WhatsApp, Telegram, Discord) queda descartado de momento (29-dic-2026): el trabajo se centra en la webapp.
 

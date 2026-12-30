@@ -29,6 +29,6 @@ Implementado: todos los casos de uso de la tabla salvo la foto de perfil. Endpoi
 
 - `User` hereda de `IdentityUser<Guid>` y vive en el dominio del módulo; los handlers usan `UserManager` directamente. Es la única excepción a la regla de que un módulo no usa ASP.NET.
 - El controller crea la cookie de sesión; el módulo solo dice de quién es.
-- Un login fallido es un comando que termina bien y devuelve el motivo: si devolviera un error, la transacción se revertiría y con ella el contador de intentos que lleva al bloqueo.
+- Un login fallido es un comando que termina bien y devuelve el motivo: si devolviera un error, la transacción se revertiría y con ella el contador de intentos que lleva al bloqueo. Quien intenta entrar recibe siempre `auth.invalid_credentials`; el motivo real solo va a la métrica y a la auditoría.
 - Los eventos `UserRegistered` y `UserProfileChanged` no se levantan todavía: nadie reacciona a ellos hasta Notifications (fase 6).
 - `GET /me` no incluye los workspaces; se piden con `GET /me/workspaces`, que es de Workspaces.

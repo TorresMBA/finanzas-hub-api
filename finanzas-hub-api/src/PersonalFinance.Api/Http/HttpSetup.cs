@@ -62,7 +62,7 @@ internal sealed record CrossSiteGuard(IReadOnlyCollection<string> AllowedOrigins
 
 /// <summary>
 /// Defence against cross-site request forgery. The session cookie is SameSite=Lax, which already keeps it out
-/// of cross-site POSTs; this also rejects any state-changing request whose Origin is neither the API's own
+/// of cross-site POSTs; this also rejects any state-changing request, or connection to a hub, whose Origin is neither the API's own
 /// address nor an allowed frontend. Requests without an Origin (not sent by a browser page) pass.
 /// </summary>
 internal sealed class CrossSiteMiddleware(RequestDelegate next, CrossSiteGuard guard, IProblemDetailsService problemDetails)
@@ -72,7 +72,8 @@ internal sealed class CrossSiteMiddleware(RequestDelegate next, CrossSiteGuard g
         var request = context.Request;
         var origin = request.Headers.Origin.ToString();
         var changesState = !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) && !HttpMethods.IsOptions(request.Method);
-        if (changesState && origin.Length > 0
+        // A WebSocket is opened with a GET and browsers apply no CORS to it, so the hubs check the origin too.
+        if ((changesState || request.Path.StartsWithSegments("/hubs")) && origin.Length > 0
             && !string.Equals(origin, $"{request.Scheme}://{request.Host}", StringComparison.OrdinalIgnoreCase)
             && !guard.AllowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase))
         {

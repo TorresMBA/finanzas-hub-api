@@ -262,11 +262,12 @@ public sealed record ContributeToHoldingCommand(Guid HoldingId, decimal Amount, 
     : ICommand<HoldingDetailResponse>, IIdempotentCommand;
 
 /// <summary>Puts more money into an investment: a transfer from the person's account, never an expense.</summary>
-internal sealed class ContributeToHoldingHandler(PortfolioReader reader, ILedgerPosting ledger, IAuditLog audit, IClock clock)
+internal sealed class ContributeToHoldingHandler(PortfolioReader reader, ILedgerPosting ledger, IRowLock rows, IAuditLog audit, IClock clock)
     : ICommandHandler<ContributeToHoldingCommand, HoldingDetailResponse>
 {
     public async Task<Result<HoldingDetailResponse>> HandleAsync(ContributeToHoldingCommand command, CancellationToken cancellationToken)
     {
+        await rows.LockAsync<Holding>(command.HoldingId, cancellationToken);
         if (await reader.FindAsync(command.HoldingId, cancellationToken) is not { } holding)
         {
             return InvestmentErrors.NotFound;
@@ -313,13 +314,14 @@ public sealed record WithdrawFromHoldingCommand(Guid HoldingId, decimal Amount, 
 /// earned on top enters as an income of "Inversiones", and what it lost leaves as an expense of it. That is the
 /// only moment an investment touches income or expenses.
 /// </summary>
-internal sealed class WithdrawFromHoldingHandler(PortfolioReader reader, ILedgerPosting ledger, ICategoryDirectory categories, IAuditLog audit, IClock clock)
+internal sealed class WithdrawFromHoldingHandler(PortfolioReader reader, ILedgerPosting ledger, ICategoryDirectory categories, IRowLock rows, IAuditLog audit, IClock clock)
     : ICommandHandler<WithdrawFromHoldingCommand, HoldingDetailResponse>
 {
     public const string Category = "Inversiones";
 
     public async Task<Result<HoldingDetailResponse>> HandleAsync(WithdrawFromHoldingCommand command, CancellationToken cancellationToken)
     {
+        await rows.LockAsync<Holding>(command.HoldingId, cancellationToken);
         if (await reader.FindAsync(command.HoldingId, cancellationToken) is not { } holding)
         {
             return InvestmentErrors.NotFound;
