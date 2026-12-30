@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using PersonalFinance.BuildingBlocks.Application;
 using PersonalFinance.BuildingBlocks.Application.Abstractions;
 using PersonalFinance.BuildingBlocks.Application.Messaging;
 using PersonalFinance.BuildingBlocks.Application.Security;
@@ -497,6 +498,6 @@ internal sealed class DepositMaturityStep(PortfolioReader reader, INotificationP
             return "hoy";
         }
 
-        return maturesOn == today.AddDays(1) ? "mañana" : $"el {maturesOn.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}";
+        return maturesOn == today.AddDays(1) ? "mañana" : $"el {SpanishDates.Long(maturesOn)}";
     }
 }
