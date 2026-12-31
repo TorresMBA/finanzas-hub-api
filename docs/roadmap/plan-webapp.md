@@ -28,7 +28,7 @@ Son comprobaciones en Mercury, no código.
 | 4 | Editar una transferencia | **Hecho** (29-dic-2026), dentro de un libro y con su comisión. Entre libros se sigue anulando y registrando de nuevo | M |
 | 5 | Editar un gasto compartido mientras nadie lo haya pagado | **Hecho** (30-dic-2026). Antes se cancelaba y se registraba de nuevo. Si quien pagó lo llevó a su cuenta, ese movimiento cambia con él | M |
 | 6 | Que el login no distinga una cuenta bloqueada de una que no existe | **Hecho** (29-dic-2026), y tampoco el registro. Antes `auth.locked_out` revelaba que la cuenta existe | S |
-| 7 | Invitar desde Metas y Gastos compartidos, y gestionar el círculo (resto de la porción D) | Hoy hay que ir a Configuración | M |
+| 7 | Invitar desde Metas y Gastos compartidos, y gestionar el círculo (resto de la porción D) | **Hecho** (30-dic-2026). Antes había que ir a Configuración. Un solo diálogo, «Tu círculo», desde las tres pantallas | M |
 | 8 | Que el Worker salga `unhealthy` si no llega a su base | **Hecho** (29-dic-2026). El de prod apuntaba a la base de dev y aparecía `healthy`: con WhatsApp apagado, su job terminaba bien sin tocar la base y mantenía el latido | S |
 
 **Aceptación:** quien debe algo no puede salir y se le dice qué falta; una cuenta nueva no hace parecer que se perdió dinero; editar deja el saldo igual que anular y registrar de nuevo.
