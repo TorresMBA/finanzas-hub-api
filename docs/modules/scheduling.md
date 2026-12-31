@@ -27,7 +27,7 @@ Qué es propio y qué se proyecta:
 | Caso de uso | Autorización | Entrada | Reglas | Efectos y eventos |
 |---|---|---|---|---|
 | CreateRecurringRule | Dueño | plantilla (transacción o transferencia), frecuencia, intervalo, inicio, fin, modo, recordatorio | Las cuentas y la categoría son propias; un gasto exige categoría | — |
-| UpdateRule | Dueño | plantilla o calendario | No reescribe ocurrencias registradas; cambiar condiciones desde una fecha termina la regla y crea otra | — |
+| EditRecurringRule | Dueño | todas las condiciones, salvo si es ingreso o gasto | No toca lo registrado u omitido; mover las fechas, solo desde hoy y sin vencidas por resolver | Auditoría `scheduling.rule.edited` |
 | PauseRule, ResumeRule, EndRule | Dueño | id | — | — |
 | ConfirmOccurrence | Dueño | regla, fecha, monto real opcional | Única por `(regla, fecha)` | Registra en Ledger en la misma transacción |
 | SkipOccurrence | Dueño | regla, fecha | Única por `(regla, fecha)` | — |
@@ -40,7 +40,9 @@ Implementado: `CreateRecurringRule` (`POST W/recurring-rules`), pausar, reanudar
 
 Una regla es un ingreso o un gasto, una vez, cada mes o cada año, automática o con confirmación, con recordatorio opcional. Sus ocurrencias son una colección propia con clave `(rule_id, scheduled_on)`: solo existe la fila de lo registrado u omitido. El registro pasa por `ILedgerPosting` con la clave `scheduling:{regla}:{fecha}`.
 
-Diferido: editar una regla, transferencias programadas, más frecuencias, `IScheduledActionHandler` e `ICalendarItemProvider` (fase 8). Las diferencias con el diseño están en [phases.md](../roadmap/phases.md).
+Diferido: transferencias programadas, más frecuencias, `IScheduledActionHandler` e `ICalendarItemProvider` (fase 8). Las diferencias con el diseño están en [phases.md](../roadmap/phases.md).
+
+**Editar (31-dic-2026).** `PATCH W/recurring-rules/{id}` cambia la misma regla, en lugar de terminarla y crear otra como decía el diseño: cada ocurrencia registrada guarda su fecha, su monto y su operación, así que la historia no depende de la regla. Las condiciones nuevas valen para toda fecha sin resolver, también las vencidas: es lo que permite arreglar una regla que se pausó por una cuenta archivada. `startsOn` se manda solo si se mueven las fechas; sin él se conserva el día original (una regla del 31 sigue siendo del 31 aunque su próxima fecha sea el 28). Con fechas vencidas sin resolver, mover las fechas se rechaza (`scheduling.rule.has_overdue`), porque desaparecerían del calendario; un pago único sí se puede aplazar.
 
 Desde el ADR-021 las reglas viven en el libro de su dueño (`IBook`) y el ciclo corre una vez por libro: el personal de cada persona y cada Negocio u Otros (ADR-023).
 

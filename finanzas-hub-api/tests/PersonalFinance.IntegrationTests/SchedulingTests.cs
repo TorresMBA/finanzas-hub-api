@@ -116,6 +116,44 @@ public class SchedulingTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Editing_a_rule_changes_what_is_to_come_and_not_what_it_registered_and_nobody_else_can()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var juan = await api.RegisterWithActiveWorkspaceAsync("Juan");
+        var bcp = await brian.OpenAccountAsync("BCP", 1000m);
+        var yape = await brian.OpenAccountAsync("Yape", 500m);
+        var juans = await juan.OpenAccountAsync("Interbank", 100m);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5));
+        var rent = await ScheduleAsync(brian, bcp.Id(), "Alquiler", 300m, "monthly", today, "automatic");
+        Assert.Equal(1, (await RunCycleAsync(brian)).Posted);
+
+        var category = await brian.CategoryIdAsync("Vivienda");
+        var url = Url(brian.PersonalWorkspaceId, $"recurring-rules/{rent.Id()}");
+        object Terms(Guid accountId, DateOnly? startsOn = null) => new
+        {
+            accountId, categoryId = category, amount = 350m, description = "Alquiler nuevo", frequency = "monthly", startsOn = startsOn?.ToString("yyyy-MM-dd"), postingMode = "confirm"
+        };
+
+        // An account of someone else does not exist for Brian, nor does the rule for Juan, not even from his own workspace.
+        Assert.Equal("scheduling.account_not_found", await Accounts.CodeOfAsync(await brian.Client.PatchAsJsonAsync(url, Terms(juans.Id()))));
+        Assert.Equal(HttpStatusCode.NotFound, (await juan.Client.PatchAsJsonAsync(url, Terms(juans.Id()))).StatusCode);
+        Assert.Equal("scheduling.rule.not_found", await Accounts.CodeOfAsync(
+            await juan.Client.PatchAsJsonAsync(Url(juan.PersonalWorkspaceId, $"recurring-rules/{rent.Id()}"), Terms(juans.Id()))));
+
+        // It moves to the day after tomorrow, to another account. What was registered today stays where it was.
+        var edited = await brian.Client.PatchAsJsonAsync(url, Terms(yape.Id(), today.AddDays(2)));
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        Assert.Equal(today.AddDays(2).ToString("yyyy-MM-dd"), (await edited.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("nextDate").GetString());
+        Assert.Equal((700m, 500m), (await brian.BalanceAsync(bcp.Id()), await brian.BalanceAsync(yape.Id())));
+        var calendar = await CalendarAsync(brian, today, today.AddDays(2));
+        Assert.Equal(("confirmed", 300m), (Item(calendar, "Alquiler")!.Value.GetProperty("status").GetString(), Item(calendar, "Alquiler")!.Value.Money("amount")));
+        Assert.Equal(("scheduled", 350m, "Yape"), (
+            Item(calendar, "Alquiler nuevo")!.Value.GetProperty("status").GetString(), Item(calendar, "Alquiler nuevo")!.Value.Money("amount"),
+            Item(calendar, "Alquiler nuevo")!.Value.GetProperty("accountName").GetString()));
+        Assert.Equal(new RunScheduleResponse(0, 0, 0), await RunCycleAsync(brian));
+    }
+
+    [Fact]
     public async Task The_calendar_shows_every_closing_and_payment_day_of_the_cards_and_only_the_next_payment_carries_the_debt()
     {
         var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");

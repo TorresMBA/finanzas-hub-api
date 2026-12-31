@@ -14,11 +14,19 @@ createdb personal_hub_restaurada
 pg_restore --no-owner --dbname=personal_hub_restaurada <copia>.dump
 ```
 
+En Mercury la copia no es un `.dump`, sino un `pg_dumpall` comprimido que solo lee root. Trae los roles con sus contraseñas y nombra la base original: se restaura en un servidor vacío, no junto a la base en uso.
+
+```bash
+sudo restic -r /mnt/hdd/mercury/backups/restic --password-file /root/.mercury-restic-password \
+  dump latest /srv/mercury/data/db/prod/dumps/postgres.sql.gz > postgres.sql.gz
+gunzip -c postgres.sql.gz | psql -U postgres -h <servidor-vacío>
+```
+
 **Prueba de restauración.** Una vez al mes, y antes de abrir la 1.0: restaurar la última copia en una base aparte, arrancar la API contra ella (`ConnectionStrings__PersonalFinance` apuntando a la restaurada, `Database__MigrateOnStartup=false`) y comprobar `/health/ready` y un inicio de sesión. Anota aquí la fecha:
 
 | Fecha | Copia | Resultado |
 |---|---|---|
-| — | — | Pendiente de la primera |
+| 31-dic-2026 | La del 30-dic-2026 a las 3:30, extraída de restic | **Correcta**, en un PostgreSQL 18 local desechable: sin errores, las 48 tablas con las mismas filas que el volcado, y `/health/ready` en `Healthy` tras aplicar la migración de la 1.1.0, posterior a la copia. No se probó un inicio de sesión con una cuenta real |
 
 - **A diario** (el timer del servidor). Antes de una migración delicada, una a mano.
 - Guárdalas cifradas, fuera del servidor y con acceso restringido. **Pendiente en Mercury:** hoy restic escribe en un segundo disco de la misma máquina, que cubre un borrado o un fallo del SSD, pero no un robo o un incendio; falta un segundo repositorio remoto. Conserva al menos 7 diarias y 4 semanales.

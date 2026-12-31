@@ -15,7 +15,7 @@ Son comprobaciones en Mercury, no código.
 
 | Qué | Hecho cuando |
 |---|---|
-| Copia de prod y prueba de restauración | La API arranca contra una copia restaurada y la fecha está en [operations.md](../devops/operations.md#copias-de-seguridad) |
+| Copia de prod y prueba de restauración | **Hecho** (31-dic-2026). La API arranca contra una copia restaurada y la fecha está en [operations.md](../devops/operations.md#copias-de-seguridad) |
 | IP real en el límite de `/auth` | **Hecho** (29-dic-2026, en dev). A las 20 peticiones por minuto responde 429; desde otra dirección se sigue pudiendo entrar, y un `X-Forwarded-For` falso no lo evita |
 | Correo con dominio propio | La recuperación de contraseña llega a Gmail y a Outlook sin caer en spam |
 | Resto de [go-live.md](../devops/go-live.md) | Recorrida. Quitar la fila «Copia previa», que describe la copia retirada en la 1.0.3 |
@@ -39,7 +39,7 @@ Son comprobaciones en Mercury, no código.
 
 | # | Qué | Tamaño |
 |---|---|---|
-| 1 | Editar una regla: cambia las fechas futuras y conserva lo ya registrado | M |
+| 1 | Editar una regla: cambia las fechas futuras y conserva lo ya registrado. **Hecho** (31-dic-2026) | M |
 | 2 | Frecuencias semanal y quincenal | M |
 | 3 | Programar transferencias y pagos de tarjeta | L |
 | 4 | Aporte automático a una meta | M, después del 3 |

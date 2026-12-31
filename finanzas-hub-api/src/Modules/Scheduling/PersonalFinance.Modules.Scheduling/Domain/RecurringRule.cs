@@ -130,8 +130,87 @@ public sealed class RecurringRule : AggregateRoot, IOwned
         Guid workspaceId, Guid ownerUserId, RuleType type, Guid accountId, string currency, Guid categoryId, decimal amount, string description,
         RuleFrequency frequency, DateOnly startsOn, DateOnly? endsOn, PostingMode postingMode, int? reminderDaysBefore, DateTimeOffset now)
     {
-        var text = description?.Trim() ?? string.Empty;
-        if (text.Length is 0 or > MaxDescriptionLength)
+        if (Check(description, amount, startsOn, endsOn, reminderDaysBefore) is { } invalid)
+        {
+            return invalid;
+        }
+
+        return new RecurringRule(NewId())
+        {
+            WorkspaceId = workspaceId,
+            OwnerUserId = ownerUserId,
+            Type = type,
+            AccountId = accountId,
+            Currency = currency,
+            CategoryId = categoryId,
+            Amount = amount,
+            Description = description.Trim(),
+            Frequency = frequency,
+            StartsOn = startsOn,
+            EndsOn = frequency == RuleFrequency.Once ? startsOn : endsOn,
+            PostingMode = postingMode,
+            ReminderDaysBefore = reminderDaysBefore,
+            Status = RuleStatus.Active,
+            CreatedAt = now
+        };
+    }
+
+    /// <summary>
+    /// Changes what the rule expects from now on. What was registered or skipped stays as it was; the new terms apply
+    /// to every date that was not, also one that is overdue. Moving the dates is for today onwards, and only with no
+    /// overdue date left: it would vanish from the calendar without anyone having settled it.
+    /// </summary>
+    /// <param name="startsOn">The first of the new dates. Null: the dates stay as they are, which a new frequency does not allow.</param>
+    public Result Edit(
+        Guid accountId, string currency, Guid categoryId, decimal amount, string description, RuleFrequency frequency, DateOnly? startsOn, DateOnly? endsOn,
+        PostingMode postingMode, int? reminderDaysBefore, DateOnly today)
+    {
+        if (Status == RuleStatus.Ended)
+        {
+            return Error.BusinessRule("scheduling.rule.ended", "The rule had already ended.");
+        }
+
+        var moves = startsOn is not null || frequency != Frequency;
+        var first = startsOn ?? StartsOn;
+        var last = frequency == RuleFrequency.Once ? first : endsOn;
+        if (Check(description, amount, first, last, reminderDaysBefore) is { } invalid)
+        {
+            return invalid;
+        }
+
+        // A date in the past would end the rule by the back door, taking its overdue dates with it.
+        if (frequency != RuleFrequency.Once && last != EndsOn && last < today)
+        {
+            return Error.Validation("scheduling.period_invalid", "The rule cannot end before today. End it instead.");
+        }
+
+        if (moves && first < today)
+        {
+            return Error.Validation("scheduling.starts_in_past", "The new dates start today at the earliest.");
+        }
+
+        // A single payment has only one date, and it is the one being moved.
+        if (moves && Frequency != RuleFrequency.Once && DatesBetween(StartsOn, today.AddDays(-1)).Any(date => OccurrenceOn(date) is null))
+        {
+            return Error.BusinessRule("scheduling.rule.has_overdue", "Register or skip the overdue dates before moving the rule.");
+        }
+
+        AccountId = accountId;
+        Currency = currency;
+        CategoryId = categoryId;
+        Amount = amount;
+        Description = description.Trim();
+        Frequency = frequency;
+        StartsOn = first;
+        EndsOn = last;
+        PostingMode = postingMode;
+        ReminderDaysBefore = reminderDaysBefore;
+        return Result.Success();
+    }
+
+    private static Error? Check(string? description, decimal amount, DateOnly startsOn, DateOnly? endsOn, int? reminderDaysBefore)
+    {
+        if ((description?.Trim() ?? string.Empty).Length is 0 or > MaxDescriptionLength)
         {
             return Error.Validation("scheduling.description_invalid", $"The description is required and can have at most {MaxDescriptionLength} characters.");
         }
@@ -151,24 +230,7 @@ public sealed class RecurringRule : AggregateRoot, IOwned
             return Error.Validation("scheduling.reminder_invalid", "The reminder is on the day, or 1, 3 or 7 days before.");
         }
 
-        return new RecurringRule(NewId())
-        {
-            WorkspaceId = workspaceId,
-            OwnerUserId = ownerUserId,
-            Type = type,
-            AccountId = accountId,
-            Currency = currency,
-            CategoryId = categoryId,
-            Amount = amount,
-            Description = text,
-            Frequency = frequency,
-            StartsOn = startsOn,
-            EndsOn = frequency == RuleFrequency.Once ? startsOn : endsOn,
-            PostingMode = postingMode,
-            ReminderDaysBefore = reminderDaysBefore,
-            Status = RuleStatus.Active,
-            CreatedAt = now
-        };
+        return null;
     }
 
     /// <summary>
