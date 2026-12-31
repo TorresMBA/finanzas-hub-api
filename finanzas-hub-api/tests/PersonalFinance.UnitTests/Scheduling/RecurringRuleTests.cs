@@ -1,3 +1,4 @@
+using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Modules.Scheduling.Domain;
 
 namespace PersonalFinance.UnitTests.Scheduling;
@@ -59,5 +60,38 @@ public class RecurringRuleTests
         var once = Rule(RuleFrequency.Once, october);
         once.Record(october, OccurrenceStatus.Skipped, null, 0m, Now);
         Assert.Equal(RuleStatus.Ended, once.Status);
+    }
+
+    [Fact]
+    public void Editing_keeps_what_was_settled_and_moves_the_dates_only_from_today_on_with_nothing_overdue()
+    {
+        var today = new DateOnly(2026, 10, 13);
+        var (account, category) = (Guid.NewGuid(), Guid.NewGuid());
+        Result Edit(RecurringRule edited, decimal amount, RuleFrequency frequency, DateOnly? startsOn = null, DateOnly? endsOn = null) =>
+            edited.Edit(account, "USD", category, amount, " Alquiler nuevo ", frequency, startsOn, endsOn, PostingMode.Confirm, null, today);
+
+        var rule = Rule(RuleFrequency.Monthly, new DateOnly(2026, 8, 31));
+        rule.Record(new DateOnly(2026, 8, 31), OccurrenceStatus.Posted, Guid.NewGuid(), 300m, Now);
+
+        // New terms, same dates: the 31st stays, although September is overdue.
+        Assert.True(Edit(rule, 350m, RuleFrequency.Monthly).IsSuccess);
+        Assert.Equal((350m, "USD", "Alquiler nuevo", new DateOnly(2026, 10, 31)), (rule.Amount, rule.Currency, rule.Description, rule.NextPendingFrom(today)));
+        Assert.Equal(300m, Assert.Single(rule.Occurrences).Amount);
+
+        // September would vanish: it is settled first.
+        Assert.Equal("scheduling.rule.has_overdue", Edit(rule, 350m, RuleFrequency.Monthly, today.AddDays(2)).Error.Code);
+        rule.Record(new DateOnly(2026, 9, 30), OccurrenceStatus.Skipped, null, 0m, Now);
+        Assert.Equal("scheduling.starts_in_past", Edit(rule, 350m, RuleFrequency.Yearly).Error.Code);
+        Assert.Equal("scheduling.period_invalid", Edit(rule, 350m, RuleFrequency.Monthly, endsOn: today.AddDays(-1)).Error.Code);
+        Assert.True(Edit(rule, 350m, RuleFrequency.Yearly, today.AddDays(2)).IsSuccess);
+        Assert.Equal([today.AddDays(2), today.AddDays(2).AddYears(1)], rule.DatesBetween(new DateOnly(2026, 1, 1), new DateOnly(2027, 12, 31)));
+        Assert.Equal(2, rule.Occurrences.Count);
+
+        // An overdue single payment is put off, and an ended rule is history.
+        var once = Rule(RuleFrequency.Once, today.AddDays(-3));
+        Assert.True(Edit(once, 80m, RuleFrequency.Once, today.AddDays(5)).IsSuccess);
+        Assert.Equal((today.AddDays(5), today.AddDays(5)), (once.StartsOn, once.EndsOn));
+        once.End(today, Now);
+        Assert.Equal("scheduling.rule.ended", Edit(once, 80m, RuleFrequency.Once).Error.Code);
     }
 }

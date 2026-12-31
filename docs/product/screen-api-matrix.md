@@ -44,6 +44,7 @@ Permisos: **D** dueño, **P** participante, **M** miembro del workspace, **A** A
 | Metas | DeleteGoal (ADR-024) | `DELETE W/goals/{id}` | Goals | Goal | — | Owner de meta | Señal |
 | Calendario | GetCalendar | `GET W/calendar` | Scheduling | RecurringRule, Occurrence | — | D | — |
 | Calendario | CreateRecurringRule | `POST W/recurring-rules` | Scheduling | RecurringRule | — | D | — |
+| Calendario | EditRecurringRule | `PATCH W/recurring-rules/{id}` | Scheduling | RecurringRule | — | D | — |
 | Calendario | DeleteRecurringRule (ADR-024) | `DELETE W/recurring-rules/{id}` | Scheduling | RecurringRule | — | D | — |
 | Calendario | ConfirmOccurrence, SkipOccurrence | `POST W/recurring-rules/{id}/occurrences/{date}/confirm`, `.../skip` | Scheduling, Ledger | Occurrence, Operation | OperationPosted | D | — |
 | Compartidos | GetSummary, GetGroups, GetGroupDetail | `GET W/shared-expenses/summary`, `GET W/shared-groups[/{id}]` | SharedExpenses | SharedGroup, Share, Settlement | — | P | Señal |

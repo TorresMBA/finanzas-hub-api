@@ -8,11 +8,9 @@ using PersonalFinance.Modules.Scheduling.Domain;
 
 namespace PersonalFinance.Api.Controllers.Scheduling;
 
-public sealed class CreateRecurringRuleRequest
+/// <summary>What scheduling a movement and changing it have in common.</summary>
+public abstract class RecurringRuleTermsRequest
 {
-    [Required]
-    public RuleType? Type { get; init; }
-
     [Required]
     public Guid? AccountId { get; init; }
 
@@ -29,17 +27,34 @@ public sealed class CreateRecurringRuleRequest
     [Required]
     public RuleFrequency? Frequency { get; init; }
 
+    /// <summary>The last day a date can fall on. Leave it out for no end.</summary>
+    public DateOnly? EndsOn { get; init; }
+
+    /// <summary>0, 1, 3 or 7 days before. Leave it out for no reminder.</summary>
+    public int? ReminderDaysBefore { get; init; }
+}
+
+public sealed class CreateRecurringRuleRequest : RecurringRuleTermsRequest
+{
+    [Required]
+    public RuleType? Type { get; init; }
+
     /// <summary>The first date. The following ones fall on the same day of the month.</summary>
     [Required]
     public DateOnly? StartsOn { get; init; }
 
-    public DateOnly? EndsOn { get; init; }
-
     /// <summary>Automatic registers it on its date; confirm waits for the person.</summary>
     public PostingMode PostingMode { get; init; } = PostingMode.Automatic;
+}
 
-    /// <summary>0, 1, 3 or 7 days before. Leave it out for no reminder.</summary>
-    public int? ReminderDaysBefore { get; init; }
+/// <summary>All the terms of the rule, changed or not.</summary>
+public sealed class EditRecurringRuleRequest : RecurringRuleTermsRequest
+{
+    /// <summary>The first of the new dates, from today on. Leave it out to keep the dates; a new frequency needs it.</summary>
+    public DateOnly? StartsOn { get; init; }
+
+    [Required]
+    public PostingMode? PostingMode { get; init; }
 }
 
 public sealed class ConfirmOccurrenceRequest
@@ -85,6 +100,23 @@ public sealed class SchedulingController : ApiControllerBase
                     request.StartsOn!.Value, request.EndsOn, request.PostingMode, request.ReminderDaysBefore),
                 cancellationToken),
             rule => Created($"/api/v1/workspaces/{workspaceId}/recurring-rules", rule));
+
+    /// <summary>Changes what the rule expects from now on. What it already registered or skipped stays.</summary>
+    [HttpPatch("recurring-rules/{ruleId:guid}", Name = "EditRecurringRule")]
+    [ProducesResponseType<RecurringRuleResponse>(StatusCodes.Status200OK)]
+    [Problem(StatusCodes.Status400BadRequest)]
+    [Problem(StatusCodes.Status409Conflict)]
+    [Problem(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Edit(
+        Guid workspaceId, Guid ruleId, EditRecurringRuleRequest request, [FromServices] ICommandHandler<EditRecurringRuleCommand, RecurringRuleResponse> handler,
+        CancellationToken cancellationToken) =>
+        ToActionResult(
+            await handler.HandleAsync(
+                new EditRecurringRuleCommand(
+                    ruleId, request.AccountId!.Value, request.CategoryId!.Value, request.Amount!.Value, request.Description, request.Frequency!.Value,
+                    request.StartsOn, request.EndsOn, request.PostingMode!.Value, request.ReminderDaysBefore),
+                cancellationToken),
+            Ok);
 
     /// <summary>A paused rule expects nothing until it is resumed.</summary>
     [HttpPost("recurring-rules/{ruleId:guid}/pause", Name = "PauseRecurringRule")]

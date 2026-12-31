@@ -78,7 +78,7 @@ Seis de las ocho mejoras de la 1.1 del [plan](plan-webapp.md) y las correcciones
 
 | Pendiente | Cómo |
 |---|---|
-| Restaurar una copia de prod | El timer sí la copia a diario (comprobado el 29-dic-2026). Falta restaurarla y guardar otra fuera del servidor: [operations.md](../devops/operations.md#copias-de-seguridad) |
+| Guardar una copia de prod fuera del servidor | La copia diaria se restauró bien el 31-dic-2026; falta un segundo repositorio remoto: [operations.md](../devops/operations.md#copias-de-seguridad) |
 | Rol propio de la base (`tools/db-roles.sql`) y `finanzas-hub-migrate.env` | Opcional para la 1.0, recomendado. [secrets.md](../devops/secrets.md) |
 | Recorrer [go-live.md](../devops/go-live.md) | Antes de abrir a los usuarios |
 
@@ -86,13 +86,17 @@ Seis de las ocho mejoras de la 1.1 del [plan](plan-webapp.md) y las correcciones
 
 Editar un gasto compartido y «Tu círculo»: con ellos quedan completas las funciones del plan de la 1.1. Sin migraciones. Falta desplegarla. Lo siguiente es la 1.3, movimientos programados.
 
+### 1.3, en curso
+
+Hecho: editar un movimiento programado (31-dic-2026, sin migración). Sigue: frecuencias semanal y quincenal, y las fechas de metas y depósitos en el Calendario.
+
 ### Pendiente después de la 1.1
 
 Fase 14, plantillas de WhatsApp aprobadas por Meta (y encender `WhatsApp:Enabled`), 2FA y cifrar las claves de Data Protection.
 
-El orden de las versiones está aprobado en [plan-webapp.md](plan-webapp.md). De la 1.1 están hechos la salida bloqueada con deudas o fondos, la salud del Worker, el saldo inicial en Transacciones, los formatos de Preferencias, editar una transferencia, el login que no revela cuentas (29-dic-2026) editar un gasto compartido y «Tu círculo» en Metas y Gastos compartidos (30-dic-2026).
+El orden de las versiones está aprobado en [plan-webapp.md](plan-webapp.md). De la 1.1 están hechos la salida bloqueada con deudas o fondos, la salud del Worker, el saldo inicial en Transacciones, los formatos de Preferencias, editar una transferencia, el login que no revela cuentas (29-dic-2026), editar un gasto compartido y «Tu círculo» en Metas y Gastos compartidos (30-dic-2026).
 
-La auditoría previa a la 1.1.0 (29-dic-2026) corrigió lo grave, que está en el [CHANGELOG](../../CHANGELOG.md). Dejó anotado, sin corregir: tope diario de invitaciones; aceptar una invitación no exige el correo confirmado; cerrar sesión solo borra la cookie de ese navegador y la sesión no tiene duración máxima; los fallos al cambiar la contraseña no cuentan para el bloqueo; el enlace de recuperación dura 24 horas; el token de invitación viaja en la ruta y puede quedar en los registros del proxy; la carrera entre sacar a alguien y registrarle un gasto en el mismo instante; el reenvío del código de WhatsApp no tiene tope (antes de encender `WhatsApp:Enabled`); y, en Transacciones, «Otros» puede incluir una diferencia cuando falta el tipo de cambio de una moneda. De la web: un aporte a una meta ofrece «Anular» en Transacciones, que la API rechaza; el tema de Preferencias solo se aplica al guardarlo; y «Quitar», «Hacer propietario» y «Salir del espacio», en Miembros, no piden confirmación.
+La auditoría previa a la 1.1.0 (29-dic-2026) corrigió lo grave, que está en el [CHANGELOG](../../CHANGELOG.md). Dejó anotado, sin corregir: tope diario de invitaciones; aceptar una invitación no exige el correo confirmado; cerrar sesión solo borra la cookie de ese navegador y la sesión no tiene duración máxima; los fallos al cambiar la contraseña no cuentan para el bloqueo; el enlace de recuperación dura 24 horas; el token de invitación viaja en la ruta y puede quedar en los registros del proxy; la carrera entre sacar a alguien y registrarle un gasto en el mismo instante; el reenvío del código de WhatsApp no tiene tope (antes de encender `WhatsApp:Enabled`); y, en Transacciones, «Otros» puede incluir una diferencia cuando falta el tipo de cambio de una moneda. De la web: un aporte a una meta ofrece «Anular» en Transacciones, que la API rechaza; y el tema de Preferencias solo se aplica al guardarlo.
 
 El bot en Node (WhatsApp, Telegram, Discord) queda descartado de momento (29-dic-2026): el trabajo se centra en la webapp.
 

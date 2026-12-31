@@ -42,6 +42,26 @@ internal sealed class OccurrencePoster(ILedgerPosting posting, IClock clock)
     }
 }
 
+/// <summary>What a rule points at in other modules, asked to them: they only know what is of the current person, so an account or a category of someone else is not found.</summary>
+internal sealed class RuleTargets(ILedgerQueries ledger, ICategoryLookup categories)
+{
+    public async Task<Result<LedgerAccountBalance>> AccountAsync(RuleType type, Guid accountId, Guid categoryId, CancellationToken cancellationToken)
+    {
+        if ((await ledger.GetAccountBalancesAsync(cancellationToken)).FirstOrDefault(candidate => candidate.Id == accountId) is not { } account)
+        {
+            return Error.NotFound("scheduling.account_not_found", "The account was not found.");
+        }
+
+        var category = await categories.FindAsync(categoryId, cancellationToken);
+        if (category is null || category.IsArchived || category.Use != (type == RuleType.Income ? CategoryUse.Income : CategoryUse.Expense))
+        {
+            return Error.BusinessRule("scheduling.category_invalid", "Choose a category in use of the same kind as the movement.");
+        }
+
+        return account;
+    }
+}
+
 /// <param name="EndsOn">The last day a date can fall on. Null: until it is ended.</param>
 /// <param name="ReminderDaysBefore">0, 1, 3 or 7. Null: no reminder.</param>
 public sealed record CreateRecurringRuleCommand(
@@ -49,7 +69,7 @@ public sealed record CreateRecurringRuleCommand(
     PostingMode PostingMode, int? ReminderDaysBefore) : ICommand<RecurringRuleResponse>;
 
 internal sealed class CreateRecurringRuleHandler(
-    ISchedulingDb db, ScheduleReader reader, ILedgerQueries ledger, ICategoryLookup categories, IAuditLog audit, IClock clock)
+    ISchedulingDb db, ScheduleReader reader, RuleTargets targets, IAuditLog audit, IClock clock)
     : ICommandHandler<CreateRecurringRuleCommand, RecurringRuleResponse>
 {
     public async Task<Result<RecurringRuleResponse>> HandleAsync(CreateRecurringRuleCommand command, CancellationToken cancellationToken)
@@ -59,20 +79,14 @@ internal sealed class CreateRecurringRuleHandler(
             return SchedulingErrors.Unauthenticated;
         }
 
-        // Both are asked to their modules, which only know those of the current person: an account or a category of someone else is not found.
-        if ((await ledger.GetAccountBalancesAsync(cancellationToken)).FirstOrDefault(candidate => candidate.Id == command.AccountId) is not { } account)
+        var account = await targets.AccountAsync(command.Type, command.AccountId, command.CategoryId, cancellationToken);
+        if (account.IsFailure)
         {
-            return Error.NotFound("scheduling.account_not_found", "The account was not found.");
-        }
-
-        var category = await categories.FindAsync(command.CategoryId, cancellationToken);
-        if (category is null || category.IsArchived || category.Use != (command.Type == RuleType.Income ? CategoryUse.Income : CategoryUse.Expense))
-        {
-            return Error.BusinessRule("scheduling.category_invalid", "Choose a category in use of the same kind as the movement.");
+            return account.Error;
         }
 
         var created = RecurringRule.Create(
-            workspaceId, userId, command.Type, account.Id, account.Currency, command.CategoryId, command.Amount, command.Description, command.Frequency,
+            workspaceId, userId, command.Type, account.Value.Id, account.Value.Currency, command.CategoryId, command.Amount, command.Description, command.Frequency,
             command.StartsOn, command.EndsOn, command.PostingMode, command.ReminderDaysBefore, clock.UtcNow);
         if (created.IsFailure)
         {
@@ -92,6 +106,53 @@ internal sealed class CreateRecurringRuleHandler(
         });
         return (await reader.DescribeAsync([rule], cancellationToken))[0];
     }
+}
+
+/// <summary>Changes what a rule expects from now on; what it already registered stays. Whether it is an income or an expense does not change.</summary>
+/// <param name="StartsOn">The first of the new dates, from today on. Null: the dates stay as they are.</param>
+public sealed record EditRecurringRuleCommand(
+    Guid RuleId, Guid AccountId, Guid CategoryId, decimal Amount, string Description, RuleFrequency Frequency, DateOnly? StartsOn, DateOnly? EndsOn,
+    PostingMode PostingMode, int? ReminderDaysBefore) : ICommand<RecurringRuleResponse>;
+
+internal sealed class EditRecurringRuleHandler(ISchedulingDb db, ScheduleReader reader, RuleTargets targets, IRowLock rows, IAuditLog audit)
+    : ICommandHandler<EditRecurringRuleCommand, RecurringRuleResponse>
+{
+    public async Task<Result<RecurringRuleResponse>> HandleAsync(EditRecurringRuleCommand command, CancellationToken cancellationToken)
+    {
+        // Locked before reading, so two edits, or one and a deletion, go one after the other.
+        await rows.LockAsync<RecurringRule>(command.RuleId, cancellationToken);
+        if (await db.RecurringRules.SingleOrDefaultAsync(candidate => candidate.Id == command.RuleId, cancellationToken) is not { } rule)
+        {
+            return SchedulingErrors.RuleNotFound;
+        }
+
+        var account = await targets.AccountAsync(rule.Type, command.AccountId, command.CategoryId, cancellationToken);
+        if (account.IsFailure)
+        {
+            return account.Error;
+        }
+
+        var before = Terms(rule);
+        var edited = rule.Edit(
+            account.Value.Id, account.Value.Currency, command.CategoryId, command.Amount, command.Description, command.Frequency, command.StartsOn, command.EndsOn,
+            command.PostingMode, command.ReminderDaysBefore, reader.Today());
+        if (edited.IsFailure)
+        {
+            return edited.Error;
+        }
+
+        audit.Record(new AuditEntry("scheduling", "scheduling.rule.edited", "recurring_rule", rule.Id)
+        {
+            OwnerUserId = rule.OwnerUserId, Before = before, After = Terms(rule)
+        });
+        return (await reader.DescribeAsync([rule], cancellationToken))[0];
+    }
+
+    private static object Terms(RecurringRule rule) => new
+    {
+        rule.Description, rule.AccountId, rule.CategoryId, rule.Amount, rule.Currency, Frequency = rule.Frequency.ToString(), rule.StartsOn, rule.EndsOn,
+        PostingMode = rule.PostingMode.ToString(), rule.ReminderDaysBefore
+    };
 }
 
 public enum RuleStatusChange
