@@ -32,6 +32,7 @@ finanzas-hub-web/
         status/                 AppStatus y AppErrorHandler: aviso sin conexión y de errores que nadie manejó
         notifications/          NotificationCenter: no leídas, toast y SignalR (/hubs/realtime)
         currency/               CurrencyCatalog: monedas de la API (símbolo y decimales)
+        circle/                 CircleAccess: abre «Tu círculo» sobre cualquier página
         movements/              MovementsFeed: el registro rápido y el aviso de «guardado»
         privacy/                PrivacyStore: ocultar saldos
         theme/                  ThemeStore

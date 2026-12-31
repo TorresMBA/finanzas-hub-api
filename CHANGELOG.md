@@ -7,6 +7,11 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 ### Añadido
 
 - Un gasto compartido se puede editar mientras nadie haya pagado su parte: descripción, monto, fecha, quién pagó y cómo se divide. Lo hace quien lo registró o quien lo pagó. Si quien pagó lo llevó a una de sus cuentas, ese movimiento cambia con él, o se anula si pagó otra persona, y se avisa a quien le afecta. En la API, `PATCH W/shared-groups/{id}/expenses/{expenseId}` y `canEdit` en cada gasto.
+- «Tu círculo»: invitar, ver y gestionar a los miembros del espacio sin salir de Metas ni de Gastos compartidos, también desde el formulario de una meta o un grupo nuevos.
+
+### Cambiado
+
+- Configuración → Espacio abre el mismo «Tu círculo» en lugar de llevar su propia lista de miembros e invitaciones. Quitar a alguien, salir y traspasar la propiedad piden confirmación, y «Hacer propietario» ya no se ofrece en el espacio personal, donde siempre se rechazaba.
 
 ## [1.1.2] - 2026-12-30
 
