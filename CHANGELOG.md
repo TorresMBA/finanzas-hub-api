@@ -4,6 +4,10 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.3.0] - 2026-12-31
+
+API, Worker y web. Trae la migración `AddWeeklyAndSemiMonthlyRules`; sin claves de configuración nuevas. La API se despliega antes que la web. Incluye la 1.2.0, cuya API no llegó a desplegarse.
+
 ### Añadido
 
 - El Calendario muestra la fecha objetivo de las metas, con lo que falta ahorrar, y el vencimiento de los depósitos a plazo, con lo que valdrán. Son fechas para tener en cuenta: no suman a los pagos pendientes ni al saldo proyectado.

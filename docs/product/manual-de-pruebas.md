@@ -1,6 +1,6 @@
 # Manual de pruebas: cambios del 29 al 31 de diciembre de 2026
 
-Guía para probar a mano, en dev, lo que cambió en tres días: las versiones 1.1.0 a 1.2.0 y lo que irá en la 1.3. Cada prueba dice qué hacer y qué debe pasar. El detalle técnico está en [CHANGELOG.md](../../CHANGELOG.md).
+Guía para probar a mano, en dev, lo que cambió en tres días: las versiones 1.1.0 a 1.3.0. Cada prueba dice qué hacer y qué debe pasar. El detalle técnico está en [CHANGELOG.md](../../CHANGELOG.md).
 
 - **Tiempo:** unos 45 minutos. Si tienes poco, haz las marcadas con ★.
 - **Datos:** usa nombres y montos inventados. Lo que se registra no se borra, se anula: no lo pruebes en prod.
@@ -11,7 +11,7 @@ Guía para probar a mano, en dev, lo que cambió en tres días: las versiones 1.
 2. Ten dos usuarios, **A** y **B**, para lo compartido. Abre B en una ventana de incógnito.
 3. Crea con A dos cuentas en soles: `Prueba 1`, con saldo inicial de 1000, y `Prueba 2`, con 0.
 
-## 1. Movimientos programados (nuevo, irá en la 1.3)
+## 1. Movimientos programados (1.3.0)
 
 En **Calendario → Programar movimiento**.
 
@@ -24,7 +24,7 @@ En **Calendario → Programar movimiento**.
 | 1.5 | Edita uno y pon una **Próxima fecha** de ayer | No deja: «La próxima fecha tiene que ser hoy o después.» |
 | 1.6 | Si tienes uno con una fecha vencida sin registrar, intenta mover su fecha | No deja hasta que la registres u omitas |
 
-## 2. Metas y depósitos en el Calendario (nuevo, irá en la 1.3)
+## 2. Metas y depósitos en el Calendario (1.3.0)
 
 | # | Qué hacer | Qué debe pasar |
 |---|---|---|
@@ -33,7 +33,7 @@ En **Calendario → Programar movimiento**.
 | 2.3 | En **Inversiones**, crea un depósito a plazo que venza en un mes que puedas ver | Ese día sale «Vence depósito», con lo que valdrá |
 | 2.4 | Mira las cifras de arriba del Calendario antes y después de crear la meta | No cambian: son fechas para recordar, no pagos ni ingresos |
 
-## 3. Importar de Bluecoins (corregido, irá en la 1.3)
+## 3. Importar de Bluecoins (1.3.0)
 
 Guarda esto como `ejemplo.csv` (UTF-8). Imita la exportación en español, con datos inventados:
 
@@ -98,4 +98,4 @@ Con tu exportación real, ten en cuenta:
 
 - Anula los movimientos de prueba, termina los programados y archiva las cuentas.
 - Si algo falla, anota **el número de la prueba, qué hiciste, qué viste y la hora**. Con la hora se encuentra en los logs.
-- Si todo va bien, lo siguiente es publicar la 1.3 ([workflow.md § Git](../getting-started/workflow.md#4-git)).
+- Si todo va bien, aprueba prod en Jenkins: primero la API y después la web.
