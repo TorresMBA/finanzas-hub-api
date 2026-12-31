@@ -28,7 +28,13 @@ public enum CalendarItemKind
     CardDue,
 
     /// <summary>The day the statement of a credit card closes. A date, never an amount.</summary>
-    CardClosing
+    CardClosing,
+
+    /// <summary>The day by which a goal should be reached; with what is still missing.</summary>
+    GoalTarget,
+
+    /// <summary>The day a term deposit matures; with what it will be worth.</summary>
+    DepositMaturity
 }
 
 public enum CalendarItemStatus
@@ -45,7 +51,7 @@ public enum CalendarItemStatus
 
 /// <summary>One thing on one day of the calendar. Nothing here is stored for the calendar: it is read or calculated each time.</summary>
 /// <param name="Id">Unique within an answer; not an id to send back.</param>
-/// <param name="Amount">Positive, in <paramref name="Currency"/>; 0 for a day of a card that carries no amount (a closing, a payment that is not the next one, or a card that owes nothing).</param>
+/// <param name="Amount">Positive, in <paramref name="Currency"/>; 0 for a date that carries no amount (a closing, a payment that is not the next one, a card that owes nothing, a goal already reached).</param>
 /// <param name="RuleId">Set when it comes from a rule; with the date, what confirm and skip need.</param>
 public sealed record CalendarItemResponse(
     string Id, DateOnly Date, CalendarItemKind Kind, CalendarItemStatus Status, string Description, decimal Amount, string Currency, string AccountName, Guid? RuleId,
@@ -123,7 +129,7 @@ internal sealed class ListRecurringRulesHandler(ScheduleReader reader) : IQueryH
 
 public sealed record GetCalendarQuery(DateOnly From, DateOnly To) : IQuery<CalendarResponse>;
 
-internal sealed class GetCalendarHandler(ScheduleReader reader, ILedgerQueries ledger) : IQueryHandler<GetCalendarQuery, CalendarResponse>
+internal sealed class GetCalendarHandler(ScheduleReader reader, ILedgerQueries ledger, IEnumerable<ICalendarDates> dates) : IQueryHandler<GetCalendarQuery, CalendarResponse>
 {
     private const int MaxDays = 92;
     private const int MaxMovements = 500;
@@ -168,6 +174,12 @@ internal sealed class GetCalendarHandler(ScheduleReader reader, ILedgerQueries l
             }
         }
 
+        // Dates to keep in mind: reaching a goal or getting a deposit back is not an income nor an expense, so they add to nothing.
+        foreach (var source in dates)
+        {
+            items.AddRange((await source.GetAsync(from, to, cancellationToken)).Select(date => DateItem(date, today)));
+        }
+
         var flow = await ledger.GetFlowAsync(from, to, cancellationToken);
         decimal? projected = today >= from && today <= to ? Liquid(accounts) + pending.Income - pending.Expense : null;
 
@@ -196,6 +208,14 @@ internal sealed class GetCalendarHandler(ScheduleReader reader, ILedgerQueries l
             : (CalendarItemKind.CardDue, "due", $"Pago de {card.Name}");
         return new CalendarItemResponse(
             $"card:{slug}:{card.AccountId}:{card.Date:yyyy-MM-dd}", card.Date, kind, status, description, card.Debt ?? 0m, card.Currency, card.Name, null, true);
+    }
+
+    private static CalendarItemResponse DateItem(CalendarDate date, DateOnly today)
+    {
+        var (kind, slug) = date.Kind == CalendarDateKind.GoalTarget ? (CalendarItemKind.GoalTarget, "goal") : (CalendarItemKind.DepositMaturity, "deposit");
+        return new CalendarItemResponse(
+            $"{slug}:{date.Id}", date.Date, kind, date.Date < today ? CalendarItemStatus.Confirmed : CalendarItemStatus.Scheduled, date.Description, date.Amount,
+            date.Currency, date.Where, null, false);
     }
 
     /// <summary>Money that can be spent: what a credit card owes is already counted on its due day.</summary>

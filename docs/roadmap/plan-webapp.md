@@ -43,7 +43,7 @@ Son comprobaciones en Mercury, no código.
 | 2 | Frecuencias semanal y quincenal. **Hecho** (31-dic-2026) | M |
 | 3 | Programar transferencias y pagos de tarjeta | L |
 | 4 | Aporte automático a una meta | M, después del 3 |
-| 5 | Fecha objetivo de las metas y vencimiento de los depósitos en el Calendario | S |
+| 5 | Fecha objetivo de las metas y vencimiento de los depósitos en el Calendario. **Hecho** (31-dic-2026) | S |
 
 **Aceptación:** el sueldo quincenal, el pago de la tarjeta y el ahorro mensual quedan programados sin repetir reglas, y una fecha nunca se registra dos veces.
 

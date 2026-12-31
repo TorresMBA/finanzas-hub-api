@@ -21,7 +21,7 @@ public class ModuleBoundaryTests
         ["Ledger"] = ["Categories", "Notifications"],
         ["Budgets"] = ["Ledger", "Categories", "Notifications"],
         ["Scheduling"] = ["Ledger", "Categories", "Notifications", "Workspaces"],
-        ["Goals"] = ["Ledger", "Workspaces", "Notifications"],
+        ["Goals"] = ["Ledger", "Scheduling", "Workspaces", "Notifications"],
         ["SharedExpenses"] = ["Ledger", "Workspaces", "Notifications"],
         ["Integrations"] = ["Ledger", "Categories", "Notifications"],
         ["Investments"] = ["Ledger", "Categories", "Scheduling", "Notifications"],

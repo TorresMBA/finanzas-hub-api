@@ -6,6 +6,7 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ### Añadido
 
+- El Calendario muestra la fecha objetivo de las metas, con lo que falta ahorrar, y el vencimiento de los depósitos a plazo, con lo que valdrán. Son fechas para tener en cuenta: no suman a los pagos pendientes ni al saldo proyectado.
 - Un movimiento programado se puede repetir cada semana o cada quincena: el 15 y el último día de cada mes. Lleva la migración `AddWeeklyAndSemiMonthlyRules`, que solo amplía los valores admitidos. Si ya hay programados semanales o quincenales, no se puede volver a la versión anterior sin terminarlos y borrarlos antes: no los sabe leer.
 - Un movimiento programado se puede editar en el Calendario: descripción, monto, cuenta, categoría, fecha, frecuencia, recordatorio y si se registra solo. Lo ya registrado no cambia; lo demás se aplica a lo que aún no se registró. Para mover las fechas no puede quedar ninguna vencida sin registrar u omitir. En la API, `PATCH W/recurring-rules/{id}`.
 

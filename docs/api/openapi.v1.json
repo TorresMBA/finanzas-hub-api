@@ -11365,7 +11365,9 @@
           "expense",
           "transfer",
           "cardDue",
-          "cardClosing"
+          "cardClosing",
+          "goalTarget",
+          "depositMaturity"
         ]
       },
       "CalendarItemResponse": {

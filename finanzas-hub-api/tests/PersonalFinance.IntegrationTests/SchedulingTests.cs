@@ -197,4 +197,52 @@ public class SchedulingTests(ApiFixture api)
         Assert.All(payments.Skip(1), item => Assert.Equal(0m, item.Money("amount")));
         Assert.Equal(300m, coming.Money("pendingExpenses"));
     }
+
+    [Fact]
+    public async Task The_calendar_shows_when_a_goal_and_a_deposit_are_due_only_to_whom_they_belong_and_adds_them_to_nothing()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var workspaceId = brian.PersonalWorkspaceId;
+        var (juanEmail, pedroEmail) = (Accounts.NewEmail("juan"), Accounts.NewEmail("pedro"));
+        var juan = await api.RegisterAsync("Juan", invitationToken: await api.InviteAsync(brian, workspaceId, juanEmail), email: juanEmail);
+        var pedro = await api.RegisterAsync("Pedro", invitationToken: await api.InviteAsync(brian, workspaceId, pedroEmail), email: pedroEmail);
+        var bcp = await brian.OpenAccountAsync("BCP", 2000m);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5));
+
+        var goal = await brian.Client.PostAsJsonAsync($"/api/v1/workspaces/{workspaceId}/goals", new
+        {
+            name = "Viaje", targetAmount = 900m, targetDate = today.AddDays(20).ToString("yyyy-MM-dd"), participantUserIds = new[] { juan.UserId }
+        });
+        Assert.Equal(HttpStatusCode.Created, goal.StatusCode);
+        var goalId = (await goal.Content.ReadFromJsonAsync<JsonElement>()).Id();
+        Assert.Equal(HttpStatusCode.Created, (await brian.Client.PostWithKeyAsync(
+            $"/api/v1/workspaces/{workspaceId}/goals/{goalId}/contributions", new { amount = 200m, accountId = bcp.Id() })).StatusCode);
+        var deposit = await brian.Client.PostWithKeyAsync(Url(workspaceId, "holdings"), new
+        {
+            type = "termDeposit", name = "Plazo fijo", institution = "Caja Cusco", amount = 1000m, openedOn = today.ToString("yyyy-MM-dd"), fromAccountId = bcp.Id(),
+            annualRate = 6m, termDays = 30
+        });
+        Assert.Equal(HttpStatusCode.Created, deposit.StatusCode);
+
+        var mine = await CalendarAsync(brian, today, today.AddDays(40));
+        var trip = Item(mine, "Meta: Viaje")!.Value;
+        Assert.Equal(("goalTarget", "scheduled", 700m, today.AddDays(20).ToString("yyyy-MM-dd")), (
+            trip.GetProperty("kind").GetString(), trip.GetProperty("status").GetString(), trip.Money("amount"), trip.GetProperty("date").GetString()));
+        var matures = Item(mine, "Vence Plazo fijo")!.Value;
+        Assert.Equal(("depositMaturity", "Caja Cusco", today.AddDays(30).ToString("yyyy-MM-dd")), (
+            matures.GetProperty("kind").GetString(), matures.GetProperty("accountName").GetString(), matures.GetProperty("date").GetString()));
+        Assert.True(matures.Money("amount") > 1000m);
+        Assert.Equal((0m, 0m), (mine.Money("pendingIncome"), mine.Money("pendingExpenses")));
+
+        // Juan takes part in the goal, not in the deposit. Pedro is only a member of the workspace: he sees neither.
+        async Task<JsonElement> OfAsync(TestAccount person) =>
+            await person.Client.GetFromJsonAsync<JsonElement>(Url(workspaceId, $"calendar?from={today:yyyy-MM-dd}&to={today.AddDays(40):yyyy-MM-dd}"));
+        var juans = await OfAsync(juan);
+        Assert.Equal((true, false), (Item(juans, "Meta: Viaje") is not null, Item(juans, "Vence Plazo fijo") is not null));
+        Assert.Empty((await OfAsync(pedro)).GetProperty("items").EnumerateArray());
+
+        // An archived goal is no longer expected on any day.
+        Assert.True((await brian.Client.PostAsJsonAsync($"/api/v1/workspaces/{workspaceId}/goals/{goalId}/archive", new { })).IsSuccessStatusCode);
+        Assert.Null(Item(await CalendarAsync(brian, today, today.AddDays(40)), "Meta: Viaje"));
+    }
 }
