@@ -39,6 +39,38 @@ public class ImportFileReaderTests
     }
 
     [Fact]
+    public void A_Bluecoins_export_in_Spanish_is_not_a_bank_table_and_a_transfer_without_its_half_does_not_shift_the_rest()
+    {
+        const string File = """
+            "Tipo","Fecha","Fijar hora","Nombre","Monto","Moneda","Tipo de cambio","Tipo de categoría","Categoría","Cuenta","Notas","Agrupación","Etiquetas","Estado"
+            "Balance inicial","2026-01-02 8:00:00","8:00","Efectivo","200.00","PEN","1.0","(Cuenta nueva)","(Cuenta nueva)","Efectivo","","","","Ninguno"
+            "Transferir","2026-01-03 9:00:00","9:00","A la oculta","-15.00","PEN","1.0","(Transferir)","(Transferir)","Banco","","","","Ninguno"
+            "Transferir","2026-01-04 9:00:00","9:00","Retiro","-50.00","PEN","1.0","(Transferir)","(Transferir)","Banco","","","","Ninguno"
+            "Transferir","2026-01-04 9:00:00","9:00","Retiro","50.00","PEN","1.0","(Transferir)","(Transferir)","Efectivo","","","","Ninguno"
+            "Transferir","2026-01-05 9:00:00","9:00","Cambio","10.00","USD","0.25","(Transferir)","(Transferir)","Ahorro","","","","Ninguno"
+            "Transferir","2026-01-05 9:00:00","9:00","Cambio","-40.00","PEN","1.0","(Transferir)","(Transferir)","Banco","","","","Ninguno"
+            "Gastos","2026-01-06 9:00:00","9:00","Suscripción","-8.50","USD","0.25","Ocio","Internet","Banco","anual","","viaje","Ninguno"
+            "Ingresos","2026-01-07 9:00:00","9:00","Sueldo","3500.00","PEN","1.0","Ingresos","Sueldo","Banco","","","","Conciliado"
+            """;
+
+        var parsed = ImportFileReader.Read(File).Value;
+
+        Assert.Equal(ImportFormat.Bluecoins, parsed.Format);
+        Assert.Equal(
+            [
+                (ImportKind.OpeningBalance, 200m, "Efectivo", null, null), (ImportKind.Transfer, 15m, "Banco", null, "Transferencia sin su otra mitad en el archivo."),
+                (ImportKind.Transfer, 50m, "Banco", "Efectivo", null), (ImportKind.Transfer, 40m, "Banco", "Ahorro", null),
+                (ImportKind.Expense, 34m, "Banco", null, null), (ImportKind.Income, 3500m, "Banco", null, null)
+            ],
+            parsed.Rows.Select(row => (row.Kind, row.Amount, row.Account, row.CounterAccount, row.Error)));
+        Assert.Equal((10m, "PEN"), (parsed.Rows[3].CounterAmount, parsed.Rows[3].Currency));
+
+        // Paid in dollars from an account in soles: 8.50 at 0.25 dollars per sol took 34 soles out of it.
+        var subscription = parsed.Rows[4];
+        Assert.Equal(("PEN", "USD 8.50. anual", "Ocio", "Internet"), (subscription.Currency, subscription.Note, subscription.CategoryGroup, subscription.Category));
+    }
+
+    [Fact]
     public void A_bank_table_is_read_whatever_its_separator_its_dates_and_the_way_it_writes_amounts()
     {
         const string File = "Fecha;Descripción;Cargo;Abono\n05/10/2026;TIENDA XYZ;25,00;\n13/10/2026;ABONO HABERES;;1.500,00\n14/10/2026;SIN MONTO;;\n";

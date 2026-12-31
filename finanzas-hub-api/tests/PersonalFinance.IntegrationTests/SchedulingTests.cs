@@ -116,6 +116,62 @@ public class SchedulingTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Editing_a_rule_changes_what_is_to_come_and_not_what_it_registered_and_nobody_else_can()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var juan = await api.RegisterWithActiveWorkspaceAsync("Juan");
+        var bcp = await brian.OpenAccountAsync("BCP", 1000m);
+        var yape = await brian.OpenAccountAsync("Yape", 500m);
+        var juans = await juan.OpenAccountAsync("Interbank", 100m);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5));
+        var rent = await ScheduleAsync(brian, bcp.Id(), "Alquiler", 300m, "monthly", today, "automatic");
+        Assert.Equal(1, (await RunCycleAsync(brian)).Posted);
+
+        var category = await brian.CategoryIdAsync("Vivienda");
+        var url = Url(brian.PersonalWorkspaceId, $"recurring-rules/{rent.Id()}");
+        object Terms(Guid accountId, DateOnly? startsOn = null) => new
+        {
+            accountId, categoryId = category, amount = 350m, description = "Alquiler nuevo", frequency = "monthly", startsOn = startsOn?.ToString("yyyy-MM-dd"), postingMode = "confirm"
+        };
+
+        // An account of someone else does not exist for Brian, nor does the rule for Juan, not even from his own workspace.
+        Assert.Equal("scheduling.account_not_found", await Accounts.CodeOfAsync(await brian.Client.PatchAsJsonAsync(url, Terms(juans.Id()))));
+        Assert.Equal(HttpStatusCode.NotFound, (await juan.Client.PatchAsJsonAsync(url, Terms(juans.Id()))).StatusCode);
+        Assert.Equal("scheduling.rule.not_found", await Accounts.CodeOfAsync(
+            await juan.Client.PatchAsJsonAsync(Url(juan.PersonalWorkspaceId, $"recurring-rules/{rent.Id()}"), Terms(juans.Id()))));
+
+        // It moves to the day after tomorrow, to another account. What was registered today stays where it was.
+        var edited = await brian.Client.PatchAsJsonAsync(url, Terms(yape.Id(), today.AddDays(2)));
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        Assert.Equal(today.AddDays(2).ToString("yyyy-MM-dd"), (await edited.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("nextDate").GetString());
+        Assert.Equal((700m, 500m), (await brian.BalanceAsync(bcp.Id()), await brian.BalanceAsync(yape.Id())));
+        var calendar = await CalendarAsync(brian, today, today.AddDays(2));
+        Assert.Equal(("confirmed", 300m), (Item(calendar, "Alquiler")!.Value.GetProperty("status").GetString(), Item(calendar, "Alquiler")!.Value.Money("amount")));
+        Assert.Equal(("scheduled", 350m, "Yape"), (
+            Item(calendar, "Alquiler nuevo")!.Value.GetProperty("status").GetString(), Item(calendar, "Alquiler nuevo")!.Value.Money("amount"),
+            Item(calendar, "Alquiler nuevo")!.Value.GetProperty("accountName").GetString()));
+        Assert.Equal(new RunScheduleResponse(0, 0, 0), await RunCycleAsync(brian));
+    }
+
+    [Fact]
+    public async Task A_weekly_and_a_semi_monthly_rule_are_stored_and_show_every_date_of_a_month()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var bcp = await brian.OpenAccountAsync("BCP", 1000m);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5));
+        var month = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+        await ScheduleAsync(brian, bcp.Id(), "Mercado", 50m, "weekly", month, "confirm");
+        await ScheduleAsync(brian, bcp.Id(), "Quincena", 20m, "semiMonthly", month, "confirm");
+
+        var items = (await CalendarAsync(brian, month, month.AddDays(27))).GetProperty("items").EnumerateArray().ToLookup(
+            item => item.GetProperty("description").GetString(), item => item.GetProperty("date").GetString());
+        Assert.Equal(new[] { 0, 7, 14, 21 }.Select(days => month.AddDays(days).ToString("yyyy-MM-dd")), items["Mercado"]);
+        Assert.Contains(month.AddDays(14).ToString("yyyy-MM-dd"), items["Quincena"]);
+        var last = month.AddMonths(1).AddDays(-1);
+        Assert.NotNull(Item(await CalendarAsync(brian, last, last), "Quincena"));
+    }
+
+    [Fact]
     public async Task The_calendar_shows_every_closing_and_payment_day_of_the_cards_and_only_the_next_payment_carries_the_debt()
     {
         var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
@@ -140,5 +196,53 @@ public class SchedulingTests(ApiFixture api)
         Assert.Equal(300m, payments.First().Money("amount"));
         Assert.All(payments.Skip(1), item => Assert.Equal(0m, item.Money("amount")));
         Assert.Equal(300m, coming.Money("pendingExpenses"));
+    }
+
+    [Fact]
+    public async Task The_calendar_shows_when_a_goal_and_a_deposit_are_due_only_to_whom_they_belong_and_adds_them_to_nothing()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var workspaceId = brian.PersonalWorkspaceId;
+        var (juanEmail, pedroEmail) = (Accounts.NewEmail("juan"), Accounts.NewEmail("pedro"));
+        var juan = await api.RegisterAsync("Juan", invitationToken: await api.InviteAsync(brian, workspaceId, juanEmail), email: juanEmail);
+        var pedro = await api.RegisterAsync("Pedro", invitationToken: await api.InviteAsync(brian, workspaceId, pedroEmail), email: pedroEmail);
+        var bcp = await brian.OpenAccountAsync("BCP", 2000m);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5));
+
+        var goal = await brian.Client.PostAsJsonAsync($"/api/v1/workspaces/{workspaceId}/goals", new
+        {
+            name = "Viaje", targetAmount = 900m, targetDate = today.AddDays(20).ToString("yyyy-MM-dd"), participantUserIds = new[] { juan.UserId }
+        });
+        Assert.Equal(HttpStatusCode.Created, goal.StatusCode);
+        var goalId = (await goal.Content.ReadFromJsonAsync<JsonElement>()).Id();
+        Assert.Equal(HttpStatusCode.Created, (await brian.Client.PostWithKeyAsync(
+            $"/api/v1/workspaces/{workspaceId}/goals/{goalId}/contributions", new { amount = 200m, accountId = bcp.Id() })).StatusCode);
+        var deposit = await brian.Client.PostWithKeyAsync(Url(workspaceId, "holdings"), new
+        {
+            type = "termDeposit", name = "Plazo fijo", institution = "Caja Cusco", amount = 1000m, openedOn = today.ToString("yyyy-MM-dd"), fromAccountId = bcp.Id(),
+            annualRate = 6m, termDays = 30
+        });
+        Assert.Equal(HttpStatusCode.Created, deposit.StatusCode);
+
+        var mine = await CalendarAsync(brian, today, today.AddDays(40));
+        var trip = Item(mine, "Meta: Viaje")!.Value;
+        Assert.Equal(("goalTarget", "scheduled", 700m, today.AddDays(20).ToString("yyyy-MM-dd")), (
+            trip.GetProperty("kind").GetString(), trip.GetProperty("status").GetString(), trip.Money("amount"), trip.GetProperty("date").GetString()));
+        var matures = Item(mine, "Vence Plazo fijo")!.Value;
+        Assert.Equal(("depositMaturity", "Caja Cusco", today.AddDays(30).ToString("yyyy-MM-dd")), (
+            matures.GetProperty("kind").GetString(), matures.GetProperty("accountName").GetString(), matures.GetProperty("date").GetString()));
+        Assert.True(matures.Money("amount") > 1000m);
+        Assert.Equal((0m, 0m), (mine.Money("pendingIncome"), mine.Money("pendingExpenses")));
+
+        // Juan takes part in the goal, not in the deposit. Pedro is only a member of the workspace: he sees neither.
+        async Task<JsonElement> OfAsync(TestAccount person) =>
+            await person.Client.GetFromJsonAsync<JsonElement>(Url(workspaceId, $"calendar?from={today:yyyy-MM-dd}&to={today.AddDays(40):yyyy-MM-dd}"));
+        var juans = await OfAsync(juan);
+        Assert.Equal((true, false), (Item(juans, "Meta: Viaje") is not null, Item(juans, "Vence Plazo fijo") is not null));
+        Assert.Empty((await OfAsync(pedro)).GetProperty("items").EnumerateArray());
+
+        // An archived goal is no longer expected on any day.
+        Assert.True((await brian.Client.PostAsJsonAsync($"/api/v1/workspaces/{workspaceId}/goals/{goalId}/archive", new { })).IsSuccessStatusCode);
+        Assert.Null(Item(await CalendarAsync(brian, today, today.AddDays(40)), "Meta: Viaje"));
     }
 }

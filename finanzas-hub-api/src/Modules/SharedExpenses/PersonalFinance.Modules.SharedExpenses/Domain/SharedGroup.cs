@@ -134,11 +134,23 @@ public sealed class SharedExpense
 
     public bool IsCancelled => CancelledAt is not null;
 
-    public SharedExpenseStatus Status =>
-        IsCancelled ? SharedExpenseStatus.Cancelled
-        : _shares.All(share => share.Pending == 0) ? SharedExpenseStatus.Settled
-        : HasRepayments ? SharedExpenseStatus.PartiallyPaid
-        : SharedExpenseStatus.Pending;
+    public SharedExpenseStatus Status
+    {
+        get
+        {
+            if (IsCancelled)
+            {
+                return SharedExpenseStatus.Cancelled;
+            }
+
+            if (_shares.All(share => share.Pending == 0))
+            {
+                return SharedExpenseStatus.Settled;
+            }
+
+            return HasRepayments ? SharedExpenseStatus.PartiallyPaid : SharedExpenseStatus.Pending;
+        }
+    }
 
     public ExpenseShare? ShareOf(Guid userId) => _shares.FirstOrDefault(share => share.UserId == userId);
 
@@ -744,7 +756,7 @@ public sealed class SharedGroup : AggregateRoot
     }
 
     /// <summary>The expense has another payer: the movement of the previous one is no longer its.</summary>
-    public void UnlinkPayerOperation(SharedExpense expense)
+    public static void UnlinkPayerOperation(SharedExpense expense)
     {
         expense.PayerOperationId = null;
         expense.PayerCategoryId = null;

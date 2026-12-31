@@ -447,7 +447,7 @@ internal sealed class EditSharedExpenseHandler(SharedGroupReader reader, ILedger
                 return voided.Error;
             }
 
-            group.UnlinkPayerOperation(expense);
+            SharedGroup.UnlinkPayerOperation(expense);
             return MovementOutcome.Voided;
         }
 

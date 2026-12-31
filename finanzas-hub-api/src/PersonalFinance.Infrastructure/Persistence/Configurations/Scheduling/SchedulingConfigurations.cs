@@ -12,7 +12,7 @@ internal sealed class RecurringRuleConfiguration : IEntityTypeConfiguration<Recu
         {
             table.HasCheckConstraint("ck_recurring_rules_amount", "amount > 0");
             table.HasCheckConstraint("ck_recurring_rules_type", "type IN ('Income', 'Expense')");
-            table.HasCheckConstraint("ck_recurring_rules_frequency", "frequency IN ('Once', 'Monthly', 'Yearly')");
+            table.HasCheckConstraint("ck_recurring_rules_frequency", "frequency IN ('Once', 'Weekly', 'SemiMonthly', 'Monthly', 'Yearly')");
             table.HasCheckConstraint("ck_recurring_rules_posting_mode", "posting_mode IN ('Automatic', 'Confirm')");
             table.HasCheckConstraint("ck_recurring_rules_status", "status IN ('Active', 'Paused', 'Ended')");
             table.HasCheckConstraint("ck_recurring_rules_period", "ends_on IS NULL OR ends_on >= starts_on");

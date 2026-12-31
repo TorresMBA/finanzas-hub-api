@@ -6,7 +6,7 @@
 | Aggregate roots | `Asset`, `Holding` (con `InvestmentTransaction`), `PriceSnapshot` |
 | Value objects | `AssetType`, `Quantity`, `UnitPrice`, `TermDepositTerms` (TEA, plazo, vencimiento), `HoldingValuation` |
 | Posee | Esquema `investments` |
-| Consulta de otros | `Ledger.Contracts` (movimiento de efectivo y tipo de cambio), `Categories.Contracts` (la categoría «Inversiones» de lo realizado), `Scheduling.Contracts` (vencimientos), `Notifications.Contracts` |
+| Consulta de otros | `Ledger.Contracts` (movimiento de efectivo y tipo de cambio), `Categories.Contracts` (la categoría «Inversiones» de lo realizado), `Scheduling.Contracts` (aviso y fecha de los vencimientos), `Notifications.Contracts` |
 | Expone | `IPortfolioValuation` (valor de mercado por dueño, para patrimonio y reportes) |
 | Eventos | `TermDepositMaturing` (D, publica notificación) |
 

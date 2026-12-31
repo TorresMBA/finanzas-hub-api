@@ -70,7 +70,7 @@ public static partial class ImportFileReader
         var header = table[0].Select(HeaderKey).ToList();
         int Column(params string[] names) => header.FindIndex(name => names.Contains(name));
 
-        var bluecoins = (Type: Column("type", "tipo"), Date: Column("date", "fecha"), Title: Column("title", "item or payee", "titulo"), Amount: Column("amount", "monto", "importe"),
+        var bluecoins = (Type: Column("type", "tipo"), Date: Column("date", "fecha"), Title: Column("title", "item or payee", "titulo", "nombre"), Amount: Column("amount", "monto", "importe"),
             Account: Column("account", "cuenta"));
         if (bluecoins is { Type: >= 0, Date: >= 0, Title: >= 0, Amount: >= 0, Account: >= 0 })
         {
@@ -85,11 +85,39 @@ public static partial class ImportFileReader
 
     private static List<ParsedRow> ReadBluecoins(List<List<string>> table, Func<string[], int> column)
     {
-        var (type, date, title, amount, account) = (column(["type", "tipo"]), column(["date", "fecha"]), column(["title", "item or payee", "titulo"]),
+        var (type, date, title, amount, account) = (column(["type", "tipo"]), column(["date", "fecha"]), column(["title", "item or payee", "titulo", "nombre"]),
             column(["amount", "monto", "importe"]), column(["account", "cuenta"]));
-        var (currency, group, category, notes, labels) = (column(["currency", "moneda"]), column(["category group name", "parent category", "grupo de categoria"]),
+        var (currency, group, category, notes, labels) = (column(["currency", "moneda"]), column(["category group name", "parent category", "grupo de categoria", "tipo de categoria"]),
             column(["category", "categoria"]), column(["notes", "notas"]), column(["labels", "label", "etiquetas"]));
+        var rate = column(["exchange rate", "conversionrate", "conversion rate", "tipo de cambio"]);
         var dayFirst = DayFirst(table.Skip(1).Select(cells => Cell(cells, date)));
+
+        // The rate is how many units of the currency of the line make one of the base currency, whose lines say 1.
+        decimal? RateOf(List<string> cells) =>
+            decimal.TryParse(Cell(cells, rate).Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) && value is >= 0.000001m and <= 1_000_000m ? value : null;
+        string? CurrencyIn(List<string> cells) => CurrencyOf(Cell(cells, currency));
+        var lines = table.Skip(1).ToList();
+        var baseCurrency = MostCommon(lines.Where(cells => RateOf(cells) == 1).Select(CurrencyIn));
+        var inBase = lines.GroupBy(cells => Cell(cells, account), StringComparer.OrdinalIgnoreCase)
+            .Where(group => baseCurrency is not null && MostCommon(group.Select(CurrencyIn)) == baseCurrency)
+            .Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Something paid in dollars from an account in soles took soles out of it: what the file says, at the rate it says.
+        bool IsConverted(List<string> cells) => inBase.Contains(Cell(cells, account)) && CurrencyIn(cells) is { } own && own != baseCurrency && RateOf(cells) is not null;
+        decimal? AmountOf(List<string> cells)
+        {
+            // Beyond this it is not money, and applying a rate to it could overflow.
+            if (ParseAmount(Cell(cells, amount)) is not { } value || Math.Abs(value) >= 1_000_000_000_000_000m)
+            {
+                return null;
+            }
+
+            return IsConverted(cells) ? decimal.Round(value / RateOf(cells)!.Value, 2, MidpointRounding.AwayFromZero) : value;
+        }
+
+        string NoteOf(List<string> cells) => IsConverted(cells)
+            ? $"{CurrencyIn(cells)} {Math.Abs(ParseAmount(Cell(cells, amount)) ?? 0).ToString("0.00", CultureInfo.InvariantCulture)}. {Cell(cells, notes)}"
+            : Cell(cells, notes);
 
         var rows = new List<ParsedRow>();
         ParsedRow Row(int line, List<string> cells, ImportKind kind, decimal value, string? error, string? counterAccount = null, decimal? counterAmount = null)
@@ -97,18 +125,20 @@ public static partial class ImportFileReader
             var isTransaction = kind is ImportKind.Income or ImportKind.Expense;
             var day = ParseDate(Cell(cells, date), dayFirst);
             return new ParsedRow(
-                line, kind, day, value, counterAmount, CurrencyOf(Cell(cells, currency)),
-                Cut(Cell(cells, title), 120) ?? (kind == ImportKind.Transfer ? "Transferencia" : "Movimiento importado"), Cut(Cell(cells, notes), 500), Cell(cells, account),
+                line, kind, day, value, counterAmount, IsConverted(cells) ? baseCurrency : CurrencyIn(cells),
+                Cut(Cell(cells, title), 120) ?? (kind == ImportKind.Transfer ? "Transferencia" : "Movimiento importado"), Cut(NoteOf(cells), 500), Cell(cells, account),
                 counterAccount, isTransaction ? Cell(cells, group) : null, isTransaction ? Cell(cells, category) : string.Empty, LabelsOf(Cell(cells, labels)),
                 error ?? (day is null ? "Fecha no reconocida." : Cell(cells, account).Length == 0 ? "Falta la cuenta." : null));
         }
 
-        (int Line, List<string> Cells, decimal Amount)? half = null;
+        // A transfer comes as two lines, one per account: what leaves is negative, what arrives positive. They are
+        // matched by what they say and not by their order: one line left alone would shift every pair after it.
+        var halves = new Dictionary<(string Date, string Title), List<(int Line, List<string> Cells, decimal Amount)>>();
         foreach (var (index, cells) in table.Index().Skip(1))
         {
             var line = index + 1;
             var kind = KindOf(Cell(cells, type));
-            var value = ParseAmount(Cell(cells, amount));
+            var value = AmountOf(cells);
             if (kind is null || value is null or 0)
             {
                 rows.Add(Row(line, cells, kind ?? ImportKind.Expense, Math.Abs(value ?? 0), kind is null ? "Tipo de movimiento no reconocido." : "Monto vacío o en cero."));
@@ -117,16 +147,25 @@ public static partial class ImportFileReader
             {
                 rows.Add(Row(line, cells, kind.Value, kind == ImportKind.OpeningBalance ? value.Value : Math.Abs(value.Value), null));
             }
-            else if (half is not { } first)
-            {
-                // A transfer comes as two lines, one per account: what leaves is negative, what arrives positive.
-                half = (line, cells, value.Value);
-            }
             else
             {
-                half = null;
+                var key = (Cell(cells, date), Cell(cells, title));
+                if (!halves.TryGetValue(key, out var waiting))
+                {
+                    halves[key] = waiting = [];
+                }
+
+                var match = waiting.FindIndex(other => AreHalves(other.Cells, other.Amount, cells, value.Value));
+                if (match < 0)
+                {
+                    waiting.Add((line, cells, value.Value));
+                    continue;
+                }
+
+                var first = waiting[match];
+                waiting.RemoveAt(match);
                 var second = (Line: line, Cells: cells, Amount: value.Value);
-                var (leaving, arriving) = first.Amount > 0 && second.Amount < 0 ? (second, first) : (first, second);
+                var (leaving, arriving) = first.Amount > 0 ? (second, first) : (first, second);
                 var (amountOut, amountIn) = (Math.Abs(leaving.Amount), Math.Abs(arriving.Amount));
                 var to = Cell(arriving.Cells, account);
                 rows.Add(Row(
@@ -138,20 +177,42 @@ public static partial class ImportFileReader
             }
         }
 
-        if (half is { } alone)
+        // Its other account may be hidden in Bluecoins, which leaves it out of the file.
+        rows.AddRange(halves.Values.SelectMany(waiting => waiting).Select(alone =>
+            Row(alone.Line, alone.Cells, ImportKind.Transfer, Math.Abs(alone.Amount), "Transferencia sin su otra mitad en el archivo.")));
+
+        // Opposite signs and the same money: in the base currency when the two lines are in different ones.
+        bool AreHalves(List<string> one, decimal oneAmount, List<string> other, decimal otherAmount)
         {
-            rows.Add(Row(alone.Line, alone.Cells, ImportKind.Transfer, Math.Abs(alone.Amount), "Transferencia sin su otra mitad en el archivo."));
+            if (oneAmount > 0 == otherAmount > 0)
+            {
+                return false;
+            }
+
+            var (oneRate, otherRate) = (IsConverted(one) ? 1 : RateOf(one), IsConverted(other) ? 1 : RateOf(other));
+            var sameCurrency = CurrencyOfAmount(one) == CurrencyOfAmount(other);
+            return sameCurrency || oneRate is null || otherRate is null
+                ? !sameCurrency || Math.Abs(oneAmount) == Math.Abs(otherAmount)
+                : Math.Abs(Math.Abs(oneAmount) / oneRate.Value - Math.Abs(otherAmount) / otherRate.Value) <= HalfTolerance;
         }
+
+        string? CurrencyOfAmount(List<string> cells) => IsConverted(cells) ? baseCurrency : CurrencyIn(cells);
 
         return rows.OrderBy(row => row.Line).ToList();
     }
 
+    /// <summary>Both halves are rounded to cents in their own currency, so brought to the base one they may be cents apart.</summary>
+    private const decimal HalfTolerance = 0.05m;
+
+    private static string? MostCommon(IEnumerable<string?> codes) =>
+        codes.OfType<string>().GroupBy(code => code).OrderByDescending(group => group.Count()).Select(group => group.Key).FirstOrDefault();
+
     private static ImportKind? KindOf(string type) => TextKey.Of(type) switch
     {
-        "e" or "expense" or "gasto" => ImportKind.Expense,
-        "i" or "income" or "ingreso" => ImportKind.Income,
-        "t" or "transfer" or "transferencia" => ImportKind.Transfer,
-        "n" or "new account" or "nueva cuenta" or "cuenta nueva" => ImportKind.OpeningBalance,
+        "e" or "expense" or "gasto" or "gastos" => ImportKind.Expense,
+        "i" or "income" or "ingreso" or "ingresos" => ImportKind.Income,
+        "t" or "transfer" or "transferencia" or "transferir" => ImportKind.Transfer,
+        "n" or "new account" or "nueva cuenta" or "cuenta nueva" or "balance inicial" => ImportKind.OpeningBalance,
         _ => null
     };
 
