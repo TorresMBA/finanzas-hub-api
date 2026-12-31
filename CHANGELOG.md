@@ -4,6 +4,10 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.2.0] - 2026-12-30
+
+API, Worker y web. Sin migraciones ni claves de configuración nuevas. La API se despliega antes que la web: «Editar» en un gasto compartido la necesita.
+
 ### Añadido
 
 - Un gasto compartido se puede editar mientras nadie haya pagado su parte: descripción, monto, fecha, quién pagó y cómo se divide. Lo hace quien lo registró o quien lo pagó. Si quien pagó lo llevó a una de sus cuentas, ese movimiento cambia con él, o se anula si pagó otra persona, y se avisa a quien le afecta. En la API, `PATCH W/shared-groups/{id}/expenses/{expenseId}` y `canEdit` en cada gasto.

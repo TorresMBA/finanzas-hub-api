@@ -7,6 +7,8 @@ Tres versiones pequeñas en lugar de una 1.1 grande: cada una se puede desplegar
 
 Tamaño: **S** toca una capa o una pantalla; **M** es una porción vertical completa; **L** añade modelo, migración y pantallas nuevas.
 
+**Numeración (30-dic-2026).** Los puntos 5 y 7 de la 1.1 salieron en la 1.2.0, así que los movimientos programados pasan a la 1.3 y las tarjetas a la 1.4.
+
 ## Antes de empezar: cerrar la 1.0
 
 Son comprobaciones en Mercury, no código.
@@ -33,7 +35,7 @@ Son comprobaciones en Mercury, no código.
 
 **Aceptación:** quien debe algo no puede salir y se le dice qué falta; una cuenta nueva no hace parecer que se perdió dinero; editar deja el saldo igual que anular y registrar de nuevo.
 
-## 1.2: movimientos programados completos
+## 1.3: movimientos programados completos
 
 | # | Qué | Tamaño |
 |---|---|---|
@@ -45,7 +47,7 @@ Son comprobaciones en Mercury, no código.
 
 **Aceptación:** el sueldo quincenal, el pago de la tarjeta y el ahorro mensual quedan programados sin repetir reglas, y una fecha nunca se registra dos veces.
 
-## 1.3: tarjetas y tipo de cambio (fase 14)
+## 1.4: tarjetas y tipo de cambio (fase 14)
 
 El dominio y los tests de V1 se portan, adaptados al ledger de esta versión ([v1-review.md](v1-review.md)).
 
@@ -65,8 +67,8 @@ Antes del código hace falta un ADR de cuotas y conciliación, porque cambia los
 | # | Decisión | Resultado | Afecta a |
 |---|---|---|---|
 | 1 | Cómo mostrar el saldo inicial | Aprobado: no se cuenta como ingreso, porque falsearía los reportes y la tasa de ahorro. Se muestra junto a los totales «Saldo al empezar el mes», «Cuentas abiertas este mes» (una sola cifra, con su detalle por cuenta) y «Saldo actual» | 1.1, punto 2 |
-| 2 | ¿El quincenal es cada 14 días o el 15 y fin de mes? | Aprobado: el 15 y fin de mes | 1.2, punto 2 |
-| 3 | Fuente del tipo de cambio | Pendiente: comparar fuentes al escribir el ADR | 1.3, porción 4 |
+| 2 | ¿El quincenal es cada 14 días o el 15 y fin de mes? | Aprobado: el 15 y fin de mes | 1.3, punto 2 |
+| 3 | Fuente del tipo de cambio | Pendiente: comparar fuentes al escribir el ADR | 1.4, porción 4 |
 
 ## Queda fuera
 
