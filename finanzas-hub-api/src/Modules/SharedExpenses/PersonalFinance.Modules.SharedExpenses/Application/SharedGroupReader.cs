@@ -39,9 +39,10 @@ public sealed record SharedShareResponse(Guid UserId, string DisplayName, decima
 /// <param name="CanCancel">Whether the person asking registered it or paid it.</param>
 /// <param name="CanLinkAccount">Whether the person asking paid it and has not put it in one of their accounts yet.</param>
 /// <param name="CreatedAt">When it was registered: orders the activity within a day.</param>
+/// <param name="CanEdit">Whether the person asking registered it or paid it and nobody has repaid any of it yet.</param>
 public sealed record SharedExpenseResponse(
     Guid Id, string Description, decimal TotalAmount, Guid PaidByUserId, string PaidByName, DateOnly OccurredOn, SplitType SplitType, SharedExpenseStatus Status,
-    decimal MyShare, decimal MyPending, IReadOnlyList<SharedShareResponse> Shares, bool CanCancel, bool CanLinkAccount, DateTimeOffset CreatedAt);
+    decimal MyShare, decimal MyPending, IReadOnlyList<SharedShareResponse> Shares, bool CanCancel, bool CanLinkAccount, DateTimeOffset CreatedAt, bool CanEdit);
 
 /// <summary>A payment between two members: who paid whom, how much and when.</summary>
 /// <param name="CanVoid">Whether the person asking registered it and it is still recent enough to be voided.</param>
@@ -177,7 +178,8 @@ internal sealed class SharedGroupReader(ISharedExpensesDb db, IWorkspaceDirector
                     expense.IsCancelled || expense.PaidByUserId == me ? 0m : expense.ShareOf(me)?.Pending ?? 0m,
                     expense.Shares.Select(share => new SharedShareResponse(share.UserId, NameOf(names, share.UserId), share.Amount, share.PaidAmount)).ToList(),
                     !expense.IsCancelled && (expense.CreatedByUserId == me || expense.PaidByUserId == me),
-                    !expense.IsCancelled && expense.PaidByUserId == me && expense.PayerOperationId is null, expense.CreatedAt))
+                    !expense.IsCancelled && expense.PaidByUserId == me && expense.PayerOperationId is null, expense.CreatedAt,
+                    group.CanEditExpense(me, expense) && names.ContainsKey(expense.PaidByUserId) && expense.Shares.All(share => names.ContainsKey(share.UserId))))
                 .ToList(),
             group.Settlements.Where(settlement => settlement.FromUserId == me || settlement.ToUserId == me)
                 .OrderByDescending(settlement => settlement.OccurredOn).ThenByDescending(settlement => settlement.CreatedAt).Take(LatestSettlements)

@@ -349,6 +349,159 @@ internal sealed class LinkSharedExpenseAccountHandler(SharedGroupReader reader, 
     }
 }
 
+/// <summary>
+/// Replaces what an expense says while nobody has repaid any of it, by who registered it or who paid. What who paid
+/// put in one of their accounts changes with it, in the same transaction, whoever makes the change.
+/// </summary>
+public sealed record EditSharedExpenseCommand(
+    Guid GroupId, Guid ExpenseId, string Description, decimal TotalAmount, Guid PaidByUserId, DateOnly OccurredOn, SplitType SplitType,
+    IReadOnlyList<SplitInput> Participants) : ICommand<SharedGroupDetailResponse>;
+
+internal sealed class EditSharedExpenseHandler(SharedGroupReader reader, ILedgerPosting ledger, SharedNotifier notifier, IRowLock rows, IAuditLog audit)
+    : ICommandHandler<EditSharedExpenseCommand, SharedGroupDetailResponse>
+{
+    /// <summary>What the expense said before, to tell what changed for whom.</summary>
+    private sealed record Version(string Description, decimal TotalAmount, Guid PaidByUserId, DateOnly OccurredOn, SplitType SplitType, IReadOnlyDictionary<Guid, decimal> Parts)
+    {
+        public static Version Of(SharedExpense expense) =>
+            new(expense.Description, expense.TotalAmount, expense.PaidByUserId, expense.OccurredOn, expense.SplitType,
+                expense.Shares.ToDictionary(share => share.UserId, share => share.Amount));
+
+        public LinkedMovement Movement => new(TotalAmount, OccurredOn, Description);
+
+        public object Snapshot(Guid expenseId) => new
+        {
+            ExpenseId = expenseId, Description, TotalAmount, PaidByUserId, OccurredOn, SplitType = SplitType.ToString(),
+            Shares = Parts.Select(part => new { UserId = part.Key, Amount = part.Value })
+        };
+    }
+
+    /// <summary>What happened to the movement who paid had put in one of their accounts.</summary>
+    private enum MovementOutcome
+    {
+        None,
+        Changed,
+        Voided,
+
+        /// <summary>It could not follow: its owner is told to look at it. The one who edits is not, for it is not theirs to know.</summary>
+        LeftBehind
+    }
+
+    public async Task<Result<SharedGroupDetailResponse>> HandleAsync(EditSharedExpenseCommand command, CancellationToken cancellationToken)
+    {
+        // Locked before reading: a payment registered meanwhile is either seen here or covers the expense as it ends up.
+        await rows.LockAsync<SharedGroup>(command.GroupId, cancellationToken);
+        if (reader.UserId is not { } userId || await reader.FindAsync(command.GroupId, cancellationToken) is not { } group)
+        {
+            return SharedErrors.NotFound;
+        }
+
+        var before = group.Expenses.FirstOrDefault(candidate => candidate.Id == command.ExpenseId) is { } current ? Version.Of(current) : null;
+        var edited = group.EditExpense(
+            userId, command.ExpenseId, command.Description, command.TotalAmount, command.PaidByUserId, command.OccurredOn, command.SplitType, command.Participants);
+        if (edited.IsFailure || before is null)
+        {
+            return edited.Error;
+        }
+
+        var expense = edited.Value;
+        var names = await reader.MemberNamesAsync(cancellationToken);
+        if (!names.ContainsKey(expense.PaidByUserId) || expense.Shares.Any(share => !names.ContainsKey(share.UserId)))
+        {
+            return SharedErrors.SomeoneLeft;
+        }
+
+        var after = Version.Of(expense);
+        var moved = await MoveLedgerAsync(group, expense, before, after, userId, cancellationToken);
+        if (moved.IsFailure)
+        {
+            return moved.Error;
+        }
+
+        audit.Record(new AuditEntry("shared-expenses", "shared.expense.edited", "shared_group", group.Id)
+        {
+            ScopeType = "shared-group", ScopeId = group.Id, Before = before.Snapshot(expense.Id), After = after.Snapshot(expense.Id)
+        });
+        notifier.Signal(group, userId);
+        await NotifyAsync(group, before, after, moved.Value, userId, names, cancellationToken);
+        return await reader.DescribeAsync(group, cancellationToken);
+    }
+
+    private async Task<Result<MovementOutcome>> MoveLedgerAsync(
+        SharedGroup group, SharedExpense expense, Version before, Version after, Guid userId, CancellationToken cancellationToken)
+    {
+        if (expense.PayerOperationId is not { } operationId)
+        {
+            return MovementOutcome.None;
+        }
+
+        if (before.PaidByUserId != after.PaidByUserId)
+        {
+            // Someone else paid: the previous one spent nothing. The new one puts it in an account of theirs when they want.
+            var reason = $"Lo pagó otra persona de {group.Name}";
+            var voided = before.PaidByUserId == userId
+                ? await ledger.VoidAsync(operationId, reason, cancellationToken)
+                : await ledger.VoidLinkedAsync(operationId, before.PaidByUserId, reason, cancellationToken);
+            if (voided.IsFailure)
+            {
+                return voided.Error;
+            }
+
+            group.UnlinkPayerOperation(expense);
+            return MovementOutcome.Voided;
+        }
+
+        var changed = await ledger.EditLinkedAsync(operationId, after.PaidByUserId, before.Movement, after.Movement, group.Currency, cancellationToken);
+        if (changed.IsFailure)
+        {
+            return after.PaidByUserId == userId ? changed.Error : MovementOutcome.LeftBehind;
+        }
+
+        return changed.Value ? MovementOutcome.Changed : MovementOutcome.None;
+    }
+
+    /// <summary>Tells each of the others only what changed for them. A new description or date alone is nobody's news but of whose account moved.</summary>
+    private async Task NotifyAsync(
+        SharedGroup group, Version before, Version after, MovementOutcome movement, Guid userId, IReadOnlyDictionary<Guid, string> names, CancellationToken cancellationToken)
+    {
+        var title = $"{SharedGroupReader.NameOf(names, userId)} cambió «{after.Description}»";
+        var payerChanged = before.PaidByUserId != after.PaidByUserId;
+        var total = SharedNotifier.Money(after.TotalAmount, group.Currency);
+        foreach (var person in before.Parts.Keys.Union(after.Parts.Keys).Append(before.PaidByUserId).Append(after.PaidByUserId).Distinct().Where(person => person != userId))
+        {
+            var part = after.Parts.GetValueOrDefault(person);
+            string? body = null;
+            if (person == after.PaidByUserId)
+            {
+                if (payerChanged || before.TotalAmount != after.TotalAmount || movement is MovementOutcome.Changed or MovementOutcome.LeftBehind)
+                {
+                    body = $"Figuras como quien lo pagó: {total} en «{group.Name}».{movement switch
+                    {
+                        MovementOutcome.Changed => " Lo habías registrado en una de tus cuentas: ese movimiento también cambió.",
+                        MovementOutcome.LeftBehind => " El movimiento que registraste en tu cuenta no se pudo cambiar: revísalo en Transacciones.",
+                        _ => string.Empty
+                    }}";
+                }
+            }
+            else if (payerChanged || part != before.Parts.GetValueOrDefault(person))
+            {
+                body = part > 0
+                    ? $"Lo pagó {SharedGroupReader.NameOf(names, after.PaidByUserId)}. Tu parte es {SharedNotifier.Money(part, group.Currency)} de {total} en «{group.Name}»."
+                    : $"Ya no tienes parte en ese gasto de «{group.Name}».";
+                if (person == before.PaidByUserId && movement == MovementOutcome.Voided)
+                {
+                    body += " Lo habías registrado en una de tus cuentas: ese movimiento se anuló.";
+                }
+            }
+
+            if (body is not null)
+            {
+                await notifier.NotifyAsync(group, person, title, body, null, cancellationToken);
+            }
+        }
+    }
+}
+
 public sealed record CancelSharedExpenseCommand(Guid GroupId, Guid ExpenseId) : ICommand<SharedGroupDetailResponse>;
 
 internal sealed class CancelSharedExpenseHandler(SharedGroupReader reader, ILedgerPosting ledger, SharedNotifier notifier, IRowLock rows, IAuditLog audit, IClock clock)

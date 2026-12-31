@@ -81,6 +81,33 @@ public class SharedGroupTests
     }
 
     [Fact]
+    public void An_expense_is_changed_by_who_registered_or_paid_it_until_someone_repays_and_the_debts_follow()
+    {
+        var (group, dinner) = Dinner();
+        SplitInput[] two = [new(Brian, null), new(Juan, null)];
+
+        // Pedro neither registered nor paid it. Brian lowers it to 200 and takes Pedro out: only Juan owes, and 100.
+        Assert.Equal("shared.expense.not_yours", group.EditExpense(Pedro, dinner.Id, "Cena", 200m, Brian, Today, SplitType.Equal, two).Error.Code);
+        Assert.Equal("shared.split.amounts_invalid", group.EditExpense(Brian, dinner.Id, "Cena", 200m, Brian, Today, SplitType.FixedAmount, [new(Juan, 10m)]).Error.Code);
+        Assert.True(group.EditExpense(Brian, dinner.Id, "Cena y taxi", 200m, Brian, Today.AddDays(-1), SplitType.Equal, two).IsSuccess);
+        Assert.Equal(("Cena y taxi", Today.AddDays(-1), 100m, 0m), (dinner.Description, dinner.OccurredOn, group.Owed(Juan, Brian), group.Owed(Pedro, Brian)));
+
+        // It was Juan who paid: now Brian owes him, and the part of Juan is paid from the start.
+        Assert.True(group.EditExpense(Brian, dinner.Id, "Cena", 200m, Juan, Today, SplitType.Equal, two).IsSuccess);
+        Assert.Equal((0m, 100m, SharedExpenseStatus.Pending), (group.Owed(Juan, Brian), group.Owed(Brian, Juan), dinner.Status));
+
+        // Once someone repaid, it stands until that payment is voided.
+        var payment = group.RecordSettlement(Brian, Brian, Juan, 40m, Today, Now).Value;
+        Assert.Equal((false, "shared.expense.has_payments"), (group.CanEditExpense(Juan, dinner), group.EditExpense(Juan, dinner.Id, "Cena", 300m, Juan, Today, SplitType.Equal, two).Error.Code));
+        group.VoidSettlement(Brian, payment.Id, Now);
+        Assert.True(group.EditExpense(Juan, dinner.Id, "Cena", 300m, Juan, Today, SplitType.Equal, two).IsSuccess);
+        Assert.Equal(150m, group.Owed(Brian, Juan));
+
+        group.CancelExpense(Juan, dinner.Id, Now);
+        Assert.Equal("shared.expense.cancelled", group.EditExpense(Juan, dinner.Id, "Cena", 300m, Juan, Today, SplitType.Equal, two).Error.Code);
+    }
+
+    [Fact]
     public void A_payment_covers_the_oldest_expenses_first_and_is_voided_only_while_recent_and_a_few_times_a_day()
     {
         var (group, dinner) = Dinner();

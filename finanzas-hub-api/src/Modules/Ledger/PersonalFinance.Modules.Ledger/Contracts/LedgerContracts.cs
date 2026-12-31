@@ -79,6 +79,9 @@ public sealed record LedgerTransactionRequest(
     bool IsExpense, Guid AccountId, decimal Amount, Guid CategoryId, DateOnly OccurredOn, string Description, string IdempotencyKey,
     Guid? FundedByGoalId = null, string? Currency = null);
 
+/// <summary>What a movement says of something people share: the part of it that follows when that something changes.</summary>
+public sealed record LinkedMovement(decimal Amount, DateOnly OccurredOn, string Description);
+
 /// <summary>
 /// How other modules register money in the ledger. It runs the same use case as a person registering it by
 /// hand, in the transaction of the caller and for the current person: nobody writes in the books of someone else.
@@ -98,6 +101,16 @@ public interface ILedgerPosting
     /// owner is found, and nothing about it is returned. Voiding one already voided succeeds.
     /// </summary>
     Task<Result> VoidLinkedAsync(Guid operationId, Guid ownerUserId, string reason, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Changes the expense a person registered for something shared, when that something changes, whoever of them
+    /// changes it. Only what changed follows, and not a description its owner had rewritten. Only the movement with
+    /// that id and that owner is found, and nothing about it is returned to someone else.
+    /// </summary>
+    /// <param name="currency">The one the amounts are in: a movement its owner took to an account in another is refused.</param>
+    /// <returns>Whether the movement changed; false when there was nothing to change or its owner had voided it.</returns>
+    Task<Result<bool>> EditLinkedAsync(
+        Guid operationId, Guid ownerUserId, LinkedMovement before, LinkedMovement after, string currency, CancellationToken cancellationToken);
 
     /// <summary>Voids a movement registered with <see cref="MoveGoalMoneyAsync"/>. Only a movement of the current person is found.</summary>
     Task<Result> VoidGoalMoveAsync(Guid operationId, string reason, CancellationToken cancellationToken);

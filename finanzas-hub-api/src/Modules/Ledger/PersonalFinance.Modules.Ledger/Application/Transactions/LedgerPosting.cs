@@ -19,7 +19,7 @@ namespace PersonalFinance.Modules.Ledger.Application.Transactions;
 /// </summary>
 internal sealed class LedgerPosting(
     ICommandHandler<PostTransactionCommand, TransactionResponse> postTransaction, ICommandHandler<VoidTransactionCommand, TransactionResponse> voidTransaction,
-    TransferPoster transfers, TransactionReader reader, ExchangeRateBook rates,
+    TransferPoster transfers, TransactionReader reader, ExchangeRateBook rates, OtherBooks books,
     ILedgerDb db, LedgerScope scope, IAuditLog audit, IClock clock) : ILedgerPosting
 {
     private const string GoalsModule = "goals";
@@ -85,6 +85,67 @@ internal sealed class LedgerPosting(
             After = new { Status = operation.Status.ToString(), operation.VoidReason, VoidedByCounterpart = true }
         });
         return Result.Success();
+    }
+
+    public async Task<Result<bool>> EditLinkedAsync(
+        Guid operationId, Guid ownerUserId, LinkedMovement before, LinkedMovement after, string currency, CancellationToken cancellationToken)
+    {
+        // Found by its id and its owner only, as in VoidLinkedAsync: it may be of the other side.
+        if (await db.Operations.IgnoreQueryFilters().Include(operation => operation.Entries)
+                .SingleOrDefaultAsync(operation => operation.Id == operationId && operation.OwnerUserId == ownerUserId, cancellationToken) is not { IsTransaction: true } operation)
+        {
+            return LedgerErrors.TransactionNotFound;
+        }
+
+        if (!operation.IsEffective || before == after)
+        {
+            return false;
+        }
+
+        var entry = operation.Entries.Single();
+        var amountChanged = before.Amount != after.Amount;
+        if (amountChanged && entry.Currency != currency)
+        {
+            return CurrencyMismatch;
+        }
+
+        if (await db.Accounts.IgnoreQueryFilters()
+                .SingleOrDefaultAsync(account => account.Id == entry.AccountId && account.OwnerUserId == ownerUserId, cancellationToken) is not { } account
+            || operation.CategoryId is not { } categoryId)
+        {
+            return LedgerErrors.TransactionNotFound;
+        }
+
+        var snapshot = Snapshot.Of(operation);
+        var edited = operation.Edit(
+            operation.Kind, account, amountChanged ? after.Amount : entry.Amount, categoryId, before.OccurredOn == after.OccurredOn ? operation.OccurredOn : after.OccurredOn,
+            operation.Description == before.Description ? after.Description : operation.Description, operation.Merchant, operation.Note);
+        if (edited.IsFailure)
+        {
+            return edited.Error;
+        }
+
+        if (amountChanged)
+        {
+            // The price in another currency was that of the amount before.
+            operation.PriceIn(null, null);
+        }
+
+        ExchangeRateBook.Value(operation, await books.RatesOfOwnerAsync(operation, cancellationToken));
+        var isMine = ownerUserId == scope.Owner?.UserId;
+        if (isMine)
+        {
+            // Not announced for someone else, as when voiding: the reactions read under the current person.
+            operation.Announce(LedgerOperationChange.Edited);
+        }
+
+        audit.Record(new AuditEntry(AuditModule, "ledger.transaction.edited", AuditOperation, operation.Id)
+        {
+            OwnerUserId = operation.OwnerUserId,
+            Before = snapshot,
+            After = new { Movement = Snapshot.Of(operation), EditedByCounterpart = !isMine }
+        });
+        return true;
     }
 
     public async Task<Result> VoidGoalMoveAsync(Guid operationId, string reason, CancellationToken cancellationToken)
