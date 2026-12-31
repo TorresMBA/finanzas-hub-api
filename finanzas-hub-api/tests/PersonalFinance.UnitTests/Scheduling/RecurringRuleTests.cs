@@ -25,6 +25,29 @@ public class RecurringRuleTests
     }
 
     [Fact]
+    public void A_weekly_rule_keeps_its_weekday_and_a_semi_monthly_one_falls_on_the_15th_and_the_last_day()
+    {
+        var weekly = Rule(RuleFrequency.Weekly, new DateOnly(2026, 12, 25));
+        Assert.Equal([new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 8)], weekly.DatesBetween(new DateOnly(2026, 12, 26), new DateOnly(2027, 1, 14)));
+
+        // Asked for the 20th, it starts at the end of that month.
+        var salary = Rule(RuleFrequency.SemiMonthly, new DateOnly(2026, 12, 20));
+        Assert.Equal(new DateOnly(2026, 12, 31), salary.StartsOn);
+        Assert.Equal(
+            [new DateOnly(2026, 12, 31), new DateOnly(2027, 1, 15), new DateOnly(2027, 1, 31), new DateOnly(2027, 2, 15), new DateOnly(2027, 2, 28)],
+            salary.DatesBetween(new DateOnly(2026, 1, 1), new DateOnly(2027, 3, 14)));
+        Assert.Equal(
+            [new DateOnly(2028, 2, 15), new DateOnly(2028, 2, 29), new DateOnly(2028, 3, 15)],
+            Rule(RuleFrequency.SemiMonthly, new DateOnly(2028, 2, 3)).DatesBetween(new DateOnly(2028, 2, 1), new DateOnly(2028, 3, 30)));
+
+        // A monthly rule becomes semi-monthly from the first of those dates on.
+        var today = new DateOnly(2026, 10, 13);
+        var rent = Rule(RuleFrequency.Monthly, new DateOnly(2026, 10, 20));
+        Assert.True(rent.Edit(rent.AccountId, "PEN", rent.CategoryId, 300m, "Alquiler", RuleFrequency.SemiMonthly, today, null, PostingMode.Automatic, null, today).IsSuccess);
+        Assert.Equal([new DateOnly(2026, 10, 15), new DateOnly(2026, 10, 31)], rent.DatesBetween(today, new DateOnly(2026, 11, 14)));
+    }
+
+    [Fact]
     public void A_yearly_rule_falls_once_a_year_and_a_single_one_only_on_its_day()
     {
         var yearly = Rule(RuleFrequency.Yearly, new DateOnly(2028, 2, 29));

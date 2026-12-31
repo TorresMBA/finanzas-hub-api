@@ -154,6 +154,24 @@ public class SchedulingTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task A_weekly_and_a_semi_monthly_rule_are_stored_and_show_every_date_of_a_month()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var bcp = await brian.OpenAccountAsync("BCP", 1000m);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5));
+        var month = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+        await ScheduleAsync(brian, bcp.Id(), "Mercado", 50m, "weekly", month, "confirm");
+        await ScheduleAsync(brian, bcp.Id(), "Quincena", 20m, "semiMonthly", month, "confirm");
+
+        var items = (await CalendarAsync(brian, month, month.AddDays(27))).GetProperty("items").EnumerateArray().ToLookup(
+            item => item.GetProperty("description").GetString(), item => item.GetProperty("date").GetString());
+        Assert.Equal(new[] { 0, 7, 14, 21 }.Select(days => month.AddDays(days).ToString("yyyy-MM-dd")), items["Mercado"]);
+        Assert.Contains(month.AddDays(14).ToString("yyyy-MM-dd"), items["Quincena"]);
+        var last = month.AddMonths(1).AddDays(-1);
+        Assert.NotNull(Item(await CalendarAsync(brian, last, last), "Quincena"));
+    }
+
+    [Fact]
     public async Task The_calendar_shows_every_closing_and_payment_day_of_the_cards_and_only_the_next_payment_carries_the_debt()
     {
         var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");

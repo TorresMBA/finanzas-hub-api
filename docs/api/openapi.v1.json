@@ -16418,6 +16418,8 @@
       "RuleFrequency": {
         "enum": [
           "once",
+          "weekly",
+          "semiMonthly",
           "monthly",
           "yearly"
         ]

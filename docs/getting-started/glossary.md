@@ -27,7 +27,7 @@ Los términos que aparecen en el código, en la documentación y en la aplicaci�
 | **Presupuesto** (`Budget`) | Límite mensual de una categoría raíz desde un mes en adelante. Lo gastado no se guarda: se lee del ledger |
 | **Umbral de aviso** | 75, 90 o 100 % del límite: cuándo avisar a la persona |
 | **Presupuesto fijo** | Un pago igual cada mes (alquiler): se juzga como pagado o por pagar, no por su ritmo |
-| **Regla recurrente** (`RecurringRule`) | Un ingreso o gasto esperado en una fecha, una vez o cada mes o año |
+| **Regla recurrente** (`RecurringRule`) | Un ingreso o gasto esperado en una fecha, una vez o cada semana, quincena, mes o año |
 | **Ocurrencia** (`Occurrence`) | Lo que pasó con una regla en una de sus fechas: registrada, confirmada, omitida |
 | **Meta** (`Goal`) | Un monto a ahorrar para una fecha, de una persona o de varias. Se comparte por participación, no por pertenecer al workspace |
 | **Participante** | Quien ahorra para una meta. Solo un participante activo la ve |

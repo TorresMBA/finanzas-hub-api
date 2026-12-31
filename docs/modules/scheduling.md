@@ -10,7 +10,7 @@
 | Expone | `IScheduleQueries` (próximos pagos, para Reporting e Investments) e `IScheduleCycleStep` (un paso que otro módulo añade al ciclo diario) |
 | Eventos | Ninguno: el ciclo (`RunScheduleCommand`, desde `RunDueOccurrencesJob`) registra lo que vence y publica los avisos directamente |
 
-Pendiente (fase 7 en [status.md](../roadmap/status.md)), descrito en el diseño original y no construido: `WeekendPolicy`, frecuencias semanal y quincenal, `RecurrenceCalculator` y `CalendarProjection` como servicios de dominio, `IRecurringRules`, `IScheduledActionHandler` e `ICalendarItemProvider`, las reacciones a `MemberRemoved` y `CategoryArchived`, y los eventos `ReminderDue`, `OccurrencePosted` y `OccurrenceFailed`. Las filas de las tablas siguientes que los nombran describen ese diseño.
+Pendiente (fase 7 en [status.md](../roadmap/status.md)), descrito en el diseño original y no construido: `WeekendPolicy`, `RecurrenceCalculator` y `CalendarProjection` como servicios de dominio, `IRecurringRules`, `IScheduledActionHandler` e `ICalendarItemProvider`, las reacciones a `MemberRemoved` y `CategoryArchived`, y los eventos `ReminderDue`, `OccurrencePosted` y `OccurrenceFailed`. Las filas de las tablas siguientes que los nombran describen ese diseño.
 
 Qué es propio y qué se proyecta:
 
@@ -38,9 +38,9 @@ Qué es propio y qué se proyecta:
 
 Implementado: `CreateRecurringRule` (`POST W/recurring-rules`), pausar, reanudar y terminar (`POST W/recurring-rules/{id}/pause|resume|end`), `ConfirmOccurrence` y `SkipOccurrence` (`POST W/recurring-rules/{id}/occurrences/{fecha}/confirm|skip`), `ListRecurringRules`, `GetCalendar` (`GET W/calendar?from&to`, 92 días como máximo) y `RunSchedule`, el ciclo que el Worker corre cada 15 minutos como cada persona en cada uno de sus workspaces (`RunDueOccurrencesJob`). `IScheduleQueries` da a Reporting los próximos pagos del Inicio.
 
-Una regla es un ingreso o un gasto, una vez, cada mes o cada año, automática o con confirmación, con recordatorio opcional. Sus ocurrencias son una colección propia con clave `(rule_id, scheduled_on)`: solo existe la fila de lo registrado u omitido. El registro pasa por `ILedgerPosting` con la clave `scheduling:{regla}:{fecha}`.
+Una regla es un ingreso o un gasto, una vez, cada semana, cada quincena (el 15 y el último día del mes, no cada 14 días), cada mes o cada año, automática o con confirmación, con recordatorio opcional. Sus ocurrencias son una colección propia con clave `(rule_id, scheduled_on)`: solo existe la fila de lo registrado u omitido. El registro pasa por `ILedgerPosting` con la clave `scheduling:{regla}:{fecha}`.
 
-Diferido: transferencias programadas, más frecuencias, `IScheduledActionHandler` e `ICalendarItemProvider` (fase 8). Las diferencias con el diseño están en [phases.md](../roadmap/phases.md).
+Diferido: transferencias programadas, `IScheduledActionHandler` e `ICalendarItemProvider` (fase 8). Las diferencias con el diseño están en [phases.md](../roadmap/phases.md).
 
 **Editar (31-dic-2026).** `PATCH W/recurring-rules/{id}` cambia la misma regla, en lugar de terminarla y crear otra como decía el diseño: cada ocurrencia registrada guarda su fecha, su monto y su operación, así que la historia no depende de la regla. Las condiciones nuevas valen para toda fecha sin resolver, también las vencidas: es lo que permite arreglar una regla que se pausó por una cuenta archivada. `startsOn` se manda solo si se mueven las fechas; sin él se conserva el día original (una regla del 31 sigue siendo del 31 aunque su próxima fecha sea el 28). Con fechas vencidas sin resolver, mover las fechas se rechaza (`scheduling.rule.has_overdue`), porque desaparecerían del calendario; un pago único sí se puede aplazar.
 

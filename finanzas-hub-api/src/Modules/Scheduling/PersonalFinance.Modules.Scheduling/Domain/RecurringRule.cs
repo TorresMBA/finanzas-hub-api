@@ -11,6 +11,12 @@ public enum RuleType
 public enum RuleFrequency
 {
     Once,
+
+    /// <summary>Every seven days: always the same day of the week.</summary>
+    Weekly,
+
+    /// <summary>The 15th and the last day of every month, as salaries are paid; not every fourteen days.</summary>
+    SemiMonthly,
     Monthly,
     Yearly
 }
@@ -66,7 +72,7 @@ public sealed class Occurrence
 }
 
 /// <summary>
-/// An income or an expense a person expects on a date, once or every month or year. The rule is a plan: its
+/// An income or an expense a person expects on a date, once or every so often. The rule is a plan: its
 /// future dates are calculated, never stored, and only what was registered or skipped leaves a row.
 /// </summary>
 public sealed class RecurringRule : AggregateRoot, IOwned
@@ -106,7 +112,10 @@ public sealed class RecurringRule : AggregateRoot, IOwned
 
     public RuleFrequency Frequency { get; private set; }
 
-    /// <summary>The first date. The following ones fall on the same day of the month, or on its last day when the month is shorter.</summary>
+    /// <summary>
+    /// The first date. The following ones fall on the same day of the week or of the month, or on its last day when the
+    /// month is shorter; a semi-monthly rule starts on the first 15th or last day of a month from the one asked for.
+    /// </summary>
     public DateOnly StartsOn { get; private set; }
 
     /// <summary>The last day a date can fall on; null while it has no end.</summary>
@@ -135,6 +144,12 @@ public sealed class RecurringRule : AggregateRoot, IOwned
             return invalid;
         }
 
+        var first = FirstDate(frequency, startsOn);
+        if (endsOn < first)
+        {
+            return PeriodInvalid;
+        }
+
         return new RecurringRule(NewId())
         {
             WorkspaceId = workspaceId,
@@ -146,8 +161,8 @@ public sealed class RecurringRule : AggregateRoot, IOwned
             Amount = amount,
             Description = description.Trim(),
             Frequency = frequency,
-            StartsOn = startsOn,
-            EndsOn = frequency == RuleFrequency.Once ? startsOn : endsOn,
+            StartsOn = first,
+            EndsOn = frequency == RuleFrequency.Once ? first : endsOn,
             PostingMode = postingMode,
             ReminderDaysBefore = reminderDaysBefore,
             Status = RuleStatus.Active,
@@ -171,7 +186,7 @@ public sealed class RecurringRule : AggregateRoot, IOwned
         }
 
         var moves = startsOn is not null || frequency != Frequency;
-        var first = startsOn ?? StartsOn;
+        var first = FirstDate(frequency, startsOn ?? StartsOn);
         var last = frequency == RuleFrequency.Once ? first : endsOn;
         if (Check(description, amount, first, last, reminderDaysBefore) is { } invalid)
         {
@@ -184,7 +199,7 @@ public sealed class RecurringRule : AggregateRoot, IOwned
             return Error.Validation("scheduling.period_invalid", "The rule cannot end before today. End it instead.");
         }
 
-        if (moves && first < today)
+        if (moves && (startsOn ?? StartsOn) < today)
         {
             return Error.Validation("scheduling.starts_in_past", "The new dates start today at the earliest.");
         }
@@ -208,6 +223,28 @@ public sealed class RecurringRule : AggregateRoot, IOwned
         return Result.Success();
     }
 
+    private static readonly Error PeriodInvalid = Error.Validation("scheduling.period_invalid", "The rule ends before it starts.");
+
+    private static DateOnly FirstDate(RuleFrequency frequency, DateOnly startsOn)
+    {
+        if (frequency != RuleFrequency.SemiMonthly)
+        {
+            return startsOn;
+        }
+
+        return startsOn.Day <= 15 ? new DateOnly(startsOn.Year, startsOn.Month, 15) : EndOfMonth(startsOn);
+    }
+
+    private static DateOnly EndOfMonth(DateOnly date) => new(date.Year, date.Month, DateTime.DaysInMonth(date.Year, date.Month));
+
+    /// <summary>The date a number of halves of a month after the first one, which is a 15th or the last day of a month.</summary>
+    private DateOnly SemiMonthlyDate(int step)
+    {
+        var halves = step + (StartsOn.Day == 15 ? 0 : 1);
+        var month = new DateOnly(StartsOn.Year, StartsOn.Month, 1).AddMonths(halves / 2);
+        return halves % 2 == 0 ? month.AddDays(14) : EndOfMonth(month);
+    }
+
     private static Error? Check(string? description, decimal amount, DateOnly startsOn, DateOnly? endsOn, int? reminderDaysBefore)
     {
         if ((description?.Trim() ?? string.Empty).Length is 0 or > MaxDescriptionLength)
@@ -222,7 +259,7 @@ public sealed class RecurringRule : AggregateRoot, IOwned
 
         if (endsOn < startsOn)
         {
-            return Error.Validation("scheduling.period_invalid", "The rule ends before it starts.");
+            return PeriodInvalid;
         }
 
         if (reminderDaysBefore is { } days && !ReminderOffsets.Contains(days))
@@ -244,6 +281,8 @@ public sealed class RecurringRule : AggregateRoot, IOwned
         {
             var date = Frequency switch
             {
+                RuleFrequency.Weekly => StartsOn.AddDays(7 * step),
+                RuleFrequency.SemiMonthly => SemiMonthlyDate(step),
                 RuleFrequency.Monthly => StartsOn.AddMonths(step),
                 RuleFrequency.Yearly => StartsOn.AddYears(step),
                 _ => StartsOn
