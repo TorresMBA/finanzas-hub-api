@@ -10,6 +10,7 @@ using PersonalFinance.BuildingBlocks.Application.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using PersonalFinance.Infrastructure.Audit;
+using PersonalFinance.Infrastructure.Bluecoins;
 using PersonalFinance.Infrastructure.Email;
 using PersonalFinance.Infrastructure.Spreadsheets;
 using PersonalFinance.Infrastructure.WhatsApp;
@@ -96,6 +97,7 @@ public static class DependencyInjection
         services.AddScoped<IEmailSender, EmailQueue>();
         services.AddScoped<IEmailDispatcher, EmailDispatcher>();
         services.AddSingleton<ISpreadsheets, ClosedXmlSpreadsheets>();
+        services.AddSingleton<IBluecoinsBackups, SqliteBluecoinsBackups>();
 
         // Accounts are created from invitations unless the installation is opened on purpose.
         services.AddSingleton(new RegistrationPolicy(configuration.GetValue("Auth:OpenRegistration", false)));

@@ -33,4 +33,10 @@
 | API | `W/imports` (subida con el archivo como cuerpo, detalle paginado, `accounts/{id}`, `categories/{id}`, `records/{id}`, `commit`, descartar) y `W/categorization-rules` |
 | Pantalla | `/integrations`: subida, historial, reglas y la revisión |
 
+## Bluecoins
+
+**Exportación en CSV.** Se reconoce la cabecera en español (`Nombre`, `Gastos`, `Transferir`, `Balance inicial`), además de las dos en inglés. Las mitades de una transferencia se emparejan por fecha, nombre y monto, no por orden: Bluecoins omite las cuentas ocultas y deja mitades sueltas. Un gasto en dólares desde una cuenta en soles entra en soles, con el tipo de cambio del archivo, y el monto original queda en la nota.
+
+**Copia (`.fydb`).** `IBluecoinsBackups` la lee y devuelve sus cuentas, categorías y movimientos con el ID de Bluecoins. Aún no la usa nadie: es la primera fase de la sincronización, y el lector no toca el ledger. El formato y sus reglas están en el [ADR-025](../adr/ADR-025-sincronizar-bluecoins.md).
+
 Desde la fase 12 también se sube un **Excel (.xlsx)** de banco (formato `Xlsx`): su primera hoja se lee con `ISpreadsheets` y pasa por el mismo lector que la tabla de un CSV.

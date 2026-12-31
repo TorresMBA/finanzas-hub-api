@@ -7,3 +7,8 @@ finanzas-hub-bot/
 
 # Visual Studio
 .vs/
+
+# Real copies of Bluecoins: personal data, never in the repository.
+/Bluecoins/
+*.fydb
+*.bcbackup
