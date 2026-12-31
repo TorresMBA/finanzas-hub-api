@@ -156,7 +156,7 @@ Qué mira quien revisa, por orden: corrección financiera, privacidad y autoriza
 
 ## 6. Después de fusionar
 
-1. El CI despliega a **dev** solo. Compruébalo ([devops/deployment.md §8](../devops/deployment.md#8-comprobar-un-despliegue)).
+1. El CI despliega a **dev** lo que llega a `main`. Para probar `develop` antes de publicar: [ci-cd.md](../devops/ci-cd.md#cambiar-un-pipeline). Compruébalo ([devops/deployment.md §8](../devops/deployment.md#8-comprobar-un-despliegue)).
 2. Aprueba la promoción a **prod** en Jenkins cuando dev esté bien.
 3. Si cierra una fase, actualiza [roadmap/status.md](../roadmap/status.md) con su estado y lo que dejó pendiente, y la línea de «Estado» de [AGENTS.md](../../AGENTS.md).
 

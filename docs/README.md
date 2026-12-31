@@ -29,6 +29,7 @@ Cada carpeta de área tiene un `README.md` con el orden de lectura, y además: *
 | Trabajar en el frontend | [frontend/README.md](frontend/README.md) |
 | Desplegar u operar | [devops/README.md](devops/README.md) |
 | Levantar el entorno | [getting-started/local-development.md](getting-started/local-development.md) |
+| Probar a mano los últimos cambios | [product/manual-de-pruebas.md](product/manual-de-pruebas.md) |
 | Llevar un cambio a producción | [getting-started/workflow.md](getting-started/workflow.md) |
 | Saber qué fases están hechas y qué falta | [roadmap/status.md](roadmap/status.md) |
 | Implementar una fase | [roadmap/phases.md](roadmap/phases.md) y el documento del módulo en [modules/](modules/) |
@@ -97,4 +98,4 @@ Los documentos nacieron de un único análisis y conservan sus letras de secció
 
 ## Estado
 
-Versión 1.0: fases 0 a 13 terminadas y endurecidas para producción; lo siguiente es la 1.1 (fase 14). El tablero con el estado de cada fase y lo que quedó pendiente está en [roadmap/status.md](roadmap/status.md), y la lista para salir a producción en [devops/go-live.md](devops/go-live.md). La fase 0 se rediseñó tras su revisión ([ADR-019](adr/ADR-019-simplificacion-de-la-plataforma.md)). El detalle de lo verificado y de lo que no está en [roadmap/phases.md](roadmap/phases.md).
+Publicada la 1.2.0; en `develop` está lo que irá en la 1.3 ([plan-webapp.md](roadmap/plan-webapp.md)). El tablero con el estado de cada fase y lo que quedó pendiente está en [roadmap/status.md](roadmap/status.md), y la lista para salir a producción en [devops/go-live.md](devops/go-live.md). La fase 0 se rediseñó tras su revisión ([ADR-019](adr/ADR-019-simplificacion-de-la-plataforma.md)). El detalle de lo verificado y de lo que no está en [roadmap/phases.md](roadmap/phases.md).

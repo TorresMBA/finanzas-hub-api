@@ -2,7 +2,7 @@
 
 Tablero de avance. Se actualiza al empezar y al terminar cada fase. El alcance de cada una está en [phases.md](phases.md), junto con lo que se verificó al cerrarla; aquí solo va en qué punto está y qué quedó pendiente.
 
-Última actualización: 29-dic-2026.
+Última actualización: 31-dic-2026.
 
 | Fase | Contenido | Estado | Cerrada |
 |---|---|---|---|
@@ -84,11 +84,19 @@ Seis de las ocho mejoras de la 1.1 del [plan](plan-webapp.md) y las correcciones
 
 ### 1.2.0 (30-dic-2026, API, Worker y web)
 
-Editar un gasto compartido y «Tu círculo»: con ellos quedan completas las funciones del plan de la 1.1. Sin migraciones. Falta desplegarla. Lo siguiente es la 1.3, movimientos programados.
+Editar un gasto compartido y «Tu círculo»: con ellos quedan completas las funciones del plan de la 1.1. Sin migraciones. Lo siguiente es la 1.3, movimientos programados.
+
+La web 1.2.0 está en dev. La API no: su build #34 no pasó el quality gate por un aviso nuevo (S2325, en `SharedGroup`), corregido el 31-dic-2026 en `develop`. Hasta desplegar la API, «Editar» en un gasto compartido no funciona en dev.
 
 ### 1.3, en curso
 
 Hecho (31-dic-2026): editar un movimiento programado, sin migración, y las frecuencias semanal y quincenal, con `AddWeeklyAndSemiMonthlyRules`. También las fechas de metas y depósitos en el Calendario, sin migración. Las transferencias programadas y el aporte automático a una meta esperan a decidir cómo conviven con la sincronización de Bluecoins.
+
+### Sincronización con Bluecoins
+
+[ADR-025](../adr/ADR-025-sincronizar-bluecoins.md). Fase 1 hecha el 31-dic-2026: el lector de la copia y la importación del CSV en español, comprobados con archivos reales. Siguen la sincronización con el ledger, Google Drive y la pantalla. Con dos copias distintas se comprobó que el ID de un movimiento se conserva al editarlo. Antes de la fase 2 falta verlo al eliminarlo y al restaurar una copia.
+
+Qué probar a mano de todo lo de estos días: [manual-de-pruebas.md](../product/manual-de-pruebas.md).
 
 ### Pendiente después de la 1.1
 
@@ -279,8 +287,6 @@ Lo que una fase cerrada no hizo y sigue debiéndose. Al retomar un punto, se bor
 |---|---|
 | Mapear a mano las columnas de un CSV | Sin fecha. Las columnas se reconocen por su nombre (fecha, descripción, monto o cargo y abono, categoría, moneda, en español o inglés); un banco con otros nombres da `imports.format_not_recognized` |
 | Análisis en segundo plano (`ParseImportsJob`, `IFileStorage`) | No hizo falta: con 10 MB y 10 000 líneas como máximo el archivo se lee en la misma petición y no se guarda. Se retoma si un archivo tarda demasiado |
-| Movimientos en otra moneda que la de su cuenta (Bluecoins) | Sin fecha. Quedan como «Otra moneda» y se excluyen; no se convierten con el tipo de cambio del archivo |
-| Formato real de la exportación de Bluecoins | Probado con las dos cabeceras conocidas (la de exportar y la de la plantilla de importación, con columnas numeradas). Sin verificar con un archivo real del dueño |
 | Evento `ImportCommitted` y aviso al terminar | Sin fecha: la importación se confirma con la pantalla abierta |
 
 ### Fase 11
