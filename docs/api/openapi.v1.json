@@ -1864,6 +1864,115 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/shared-groups/{groupId}/expenses/{expenseId}": {
+      "patch": {
+        "tags": [
+          "SharedExpenses"
+        ],
+        "operationId": "EditSharedExpense",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "expenseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditSharedExpenseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedGroupDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/shared-groups/{groupId}/expenses/{expenseId}/link-account": {
       "post": {
         "tags": [
@@ -12704,6 +12813,56 @@
           "failed"
         ]
       },
+      "EditSharedExpenseRequest": {
+        "required": [
+          "description",
+          "totalAmount",
+          "paidByUserId",
+          "occurredOn",
+          "participants"
+        ],
+        "type": "object",
+        "properties": {
+          "description": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "totalAmount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "paidByUserId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "occurredOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "splitType": {
+            "$ref": "#/components/schemas/SplitType"
+          },
+          "participants": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SplitParticipantRequest"
+            }
+          }
+        }
+      },
       "EditTransactionRequest": {
         "required": [
           "type",
@@ -16517,7 +16676,8 @@
           "shares",
           "canCancel",
           "canLinkAccount",
-          "createdAt"
+          "createdAt",
+          "canEdit"
         ],
         "type": "object",
         "properties": {
@@ -16584,6 +16744,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "canEdit": {
+            "type": "boolean"
           }
         }
       },

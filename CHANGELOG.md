@@ -4,6 +4,35 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.2.0] - 2026-12-30
+
+API, Worker y web. Sin migraciones ni claves de configuración nuevas. La API se despliega antes que la web: «Editar» en un gasto compartido la necesita.
+
+### Añadido
+
+- Un gasto compartido se puede editar mientras nadie haya pagado su parte: descripción, monto, fecha, quién pagó y cómo se divide. Lo hace quien lo registró o quien lo pagó. Si quien pagó lo llevó a una de sus cuentas, ese movimiento cambia con él, o se anula si pagó otra persona, y se avisa a quien le afecta. En la API, `PATCH W/shared-groups/{id}/expenses/{expenseId}` y `canEdit` en cada gasto.
+- «Tu círculo»: invitar, ver y gestionar a los miembros del espacio sin salir de Metas ni de Gastos compartidos, también desde el formulario de una meta o un grupo nuevos.
+
+### Cambiado
+
+- Configuración → Espacio abre el mismo «Tu círculo» en lugar de llevar su propia lista de miembros e invitaciones. Quitar a alguien, salir y traspasar la propiedad piden confirmación, y «Hacer propietario» ya no se ofrece en el espacio personal, donde siempre se rechazaba.
+
+## [1.1.2] - 2026-12-30
+
+Solo la web; la API y el Worker siguen en 1.1.0. No cambia nada para quien la usa.
+
+### Corregido
+
+- Problemas de estilo de la 1.1.0 que marcan las reglas de SonarQube, cuyo quality gate paraba el build: el formulario de movimientos se rellena con una función por tipo, y el formato de fecha ya no anida plantillas.
+
+## [1.1.1] - 2026-12-30
+
+Solo la web; la API y el Worker siguen en 1.1.0.
+
+### Corregido
+
+- El build de Jenkins paraba en `npm ci`: a `package-lock.json` le faltaban tres entradas que exige el npm 10 del agente y que el npm 11 local pasa por alto. Tras cambiar dependencias, se comprueba con `npx npm@10 ci --dry-run`.
+
 ## [1.1.0] - 2026-12-29
 
 API, Worker y web. Trae una migración.

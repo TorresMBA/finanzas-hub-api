@@ -82,11 +82,15 @@ Seis de las ocho mejoras de la 1.1 del [plan](plan-webapp.md) y las correcciones
 | Rol propio de la base (`tools/db-roles.sql`) y `finanzas-hub-migrate.env` | Opcional para la 1.0, recomendado. [secrets.md](../devops/secrets.md) |
 | Recorrer [go-live.md](../devops/go-live.md) | Antes de abrir a los usuarios |
 
-### Pendiente para la 1.1
+### 1.2.0 (30-dic-2026, API, Worker y web)
 
-Fase 14, porciones D y E del ADR-023, plantillas de WhatsApp aprobadas por Meta (y encender `WhatsApp:Enabled`), 2FA y cifrar las claves de Data Protection.
+Editar un gasto compartido y «Tu círculo»: con ellos quedan completas las funciones del plan de la 1.1. Sin migraciones. Falta desplegarla. Lo siguiente es la 1.3, movimientos programados.
 
-El orden, en tres versiones (1.1, 1.2 y 1.3), está aprobado en [plan-webapp.md](plan-webapp.md). De la 1.1 están hechos la salida bloqueada con deudas o fondos, la salud del Worker, el saldo inicial en Transacciones, los formatos de Preferencias, editar una transferencia y el login que no revela cuentas (29-dic-2026).
+### Pendiente después de la 1.1
+
+Fase 14, plantillas de WhatsApp aprobadas por Meta (y encender `WhatsApp:Enabled`), 2FA y cifrar las claves de Data Protection.
+
+El orden de las versiones está aprobado en [plan-webapp.md](plan-webapp.md). De la 1.1 están hechos la salida bloqueada con deudas o fondos, la salud del Worker, el saldo inicial en Transacciones, los formatos de Preferencias, editar una transferencia, el login que no revela cuentas (29-dic-2026) editar un gasto compartido y «Tu círculo» en Metas y Gastos compartidos (30-dic-2026).
 
 La auditoría previa a la 1.1.0 (29-dic-2026) corrigió lo grave, que está en el [CHANGELOG](../../CHANGELOG.md). Dejó anotado, sin corregir: tope diario de invitaciones; aceptar una invitación no exige el correo confirmado; cerrar sesión solo borra la cookie de ese navegador y la sesión no tiene duración máxima; los fallos al cambiar la contraseña no cuentan para el bloqueo; el enlace de recuperación dura 24 horas; el token de invitación viaja en la ruta y puede quedar en los registros del proxy; la carrera entre sacar a alguien y registrarle un gasto en el mismo instante; el reenvío del código de WhatsApp no tiene tope (antes de encender `WhatsApp:Enabled`); y, en Transacciones, «Otros» puede incluir una diferencia cuando falta el tipo de cambio de una moneda. De la web: un aporte a una meta ofrece «Anular» en Transacciones, que la API rechaza; el tema de Preferencias solo se aplica al guardarlo; y «Quitar», «Hacer propietario» y «Salir del espacio», en Miembros, no piden confirmación.
 
@@ -99,7 +103,7 @@ El bot en Node (WhatsApp, Telegram, Discord) queda descartado de momento (29-dic
 | Ocultar saldos | 19-oct-2026 | Botón con un ojo en la barra superior que cambia las cifras por `S/ ••••`; se recuerda en el dispositivo, como el tema (`core/privacy/privacy-store.ts`). Afecta a Inicio (salvo las barras del flujo), los totales y el patrimonio de Transacciones (la lista no), Cuentas, Inversiones y la búsqueda; el resto de secciones no cambia. Para sumar otra pantalla: el pipe `privateMoney` en la plantilla, o `formatMoney(…, { hidden })` leyendo `AMOUNTS_HIDDEN`. Solo oculta lo que se ve: la API sigue enviando los montos |
 | Selector de cuentas, saldos y «Más filtros» de Transacciones | 19-oct-2026 | El selector ya no se reabre al elegir una cuenta dentro de un campo; los saldos se recargan tras guardar, anular o confirmar; el panel de «Más filtros» ya no hereda la altura de «Cargar más» |
 
-## En curso: tipos de espacio (ADR-023)
+## Tipos de espacio (ADR-023), terminado el 30-dic-2026
 
 Empezado el 21-oct-2026, antes de la fase 14. Plan en cinco porciones, y una sexta (F) añadida el 24-oct-2026:
 
@@ -108,8 +112,8 @@ Empezado el 21-oct-2026, antes de la fase 14. Plan en cinco porciones, y una sex
 | A | Tipo de espacio (Personal, Negocio, Otros), libros propios en Negocio y Otros, colaboración solo en Personal | ✅ backend (21-oct-2026, migración `AddWorkspaceKinds`, `IPersonalSpace` → `IBook`). Adelantado de E: elegir el tipo al crear el espacio, el tipo junto al nombre y sin miembros ni invitaciones en Negocio u Otros, y Metas y Gastos compartidos ocultos en el menú y protegidos por ruta (`collaborationGuard`) |
 | B | Transferencia entre libros | ✅ (24-oct-2026, migración `AddBookTransfers`). Una pata `Transfer` de un asiento en cada libro, enlazadas por `counterpart_operation_id`; anular una anula la otra. `POST W/book-transfers` y «Libro que recibe» en el formulario de transferencia. Pendiente: sin comisión entre libros, y sin patrimonio consolidado de todos los libros |
 | C | Metas y Gastos compartidos de todos los círculos en una vista (`/me/goals`, `/me/shared-groups`) | ❌ descartada (8-nov-2026). Se probó y no se quiere: un espacio Personal nuevo mostraba las metas y los grupos de los demás. Metas y Gastos compartidos son del espacio abierto, solo en uno de tipo Personal: ocultos en el menú y protegidos por ruta (`collaborationGuard`) en Negocio u Otros, donde la API rechaza también listarlos (`workspaces.kind_not_shareable`) |
-| D | Invitación sin elegir espacio, gestión del círculo y salida bloqueada con deudas o fondos | 🚧 Hecho: la salida bloqueada (29-dic-2026, sin migración). Falta el resto, en la 1.1 |
-| E | Frontend de tipos y transferencias | 🚧 Hecho: tipo al crear, tipo junto al nombre, menú según el tipo, eliminar (F) y la transferencia entre libros (B). Falta lo de D, en la 1.1 |
+| D | Invitación sin elegir espacio, gestión del círculo y salida bloqueada con deudas o fondos | ✅ La salida bloqueada (29-dic-2026, sin migración) y «Tu círculo» (30-dic-2026, solo web): miembros, invitaciones y roles en un diálogo que abren Metas, Gastos compartidos y Configuración. Al aceptar no se elige espacio: se entra como persona |
+| E | Frontend de tipos y transferencias | ✅ (30-dic-2026): tipo al crear, tipo junto al nombre, menú según el tipo, eliminar (F), la transferencia entre libros (B) y el círculo (D) |
 | F | Eliminar lo que nunca se usó (ADR-024): espacios, grupos, metas, cuentas, categorías, tags y programados, con `canDelete` en las respuestas y «Eliminar» en pantalla solo cuando se puede | ✅ (24-oct-2026, sin migración). Pendiente: la carrera entre módulos sin clave foránea (crear un programado sobre una cuenta en el mismo instante en que se borra) se acepta; las importaciones y las inversiones no tienen «Eliminar» propio, siguen con descartar y cerrar |
 
 ## Pendientes que dejaron las fases cerradas

@@ -50,6 +50,7 @@ Permisos: **D** dueño, **P** participante, **M** miembro del workspace, **A** A
 | Compartidos | CreateGroup | `POST W/shared-groups` | SharedExpenses | SharedGroup, GroupMember | — | M | — |
 | Compartidos | DeleteSharedGroup (ADR-024) | `DELETE W/shared-groups/{id}` | SharedExpenses | SharedGroup | — | Admin del grupo | Señal |
 | Compartidos | CreateExpense, PublishExpense | `POST W/shared-groups/{id}/expenses`, `.../publish` | SharedExpenses, Ledger | SharedExpense, Share | SharedExpensePublished | P | Señal |
+| Compartidos | EditExpense | `PATCH W/shared-groups/{id}/expenses/{expenseId}` | SharedExpenses, Ledger | SharedExpense, Share, Operation | — | Creador o pagador | Señal |
 | Compartidos | RecordSettlement | `POST W/shared-groups/{id}/settlements` | SharedExpenses, Ledger | Settlement, Allocation, Operation | SettlementRecorded | Parte | Señal |
 | Compartidos | LinkSettlementToAccount | `POST .../settlements/{sid}/link-account` | SharedExpenses, Ledger | Settlement, Operation | — | Parte | — |
 | Compartidos | RemindMember | `POST .../members/{mid}/remind` | SharedExpenses, Notifications | Notification | — | Acreedor | — |
@@ -63,8 +64,8 @@ Permisos: **D** dueño, **P** participante, **M** miembro del workspace, **A** A
 | Notificaciones | UpdatePreferences, UpdateSettings | `PUT /me/notification-preferences`, `PUT /me/notification-settings` | Notifications | Preference, Settings | — | Propio | — |
 | Notificaciones | Verificar WhatsApp | `POST /me/channels/whatsapp/verify-start`, `.../verify-confirm` | Notifications | ChannelEndpoint | — | Propio | — |
 | Configuración | UpdateProfile, UpdatePreferences | `PATCH /me/profile`, `PUT /me/preferences` | Identity | User, UserPreferences | UserProfileChanged | Propio | — |
-| Configuración | ListMembers, ChangeMemberRole, RemoveMember | `GET W/members`, `PATCH`, `DELETE W/members/{userId}` | Workspaces | Membership | MemberRemoved | M / A | — |
-| Configuración | InviteMember, RevokeInvitation | `POST W/invitations`, `DELETE W/invitations/{id}` | Workspaces | Invitation | MemberInvited | A | — |
+| Tu círculo (Metas, Compartidos, Configuración) | ListMembers, ChangeMemberRole, RemoveMember | `GET W/members`, `PATCH`, `DELETE W/members/{userId}` | Workspaces | Membership | MemberRemoved | M / A | — |
+| Tu círculo (Metas, Compartidos, Configuración) | InviteMember, RevokeInvitation | `POST W/invitations`, `DELETE W/invitations/{id}` | Workspaces | Invitation | MemberInvited | A | — |
 | Configuración | CreateWorkspace (con tipo, ADR-023) | `POST /workspaces` | Workspaces | Workspace | WorkspaceCreated | Autenticado | — |
 | Configuración | GetWorkspaceDeletion, DeleteWorkspace (ADR-024) | `GET W/deletion`, `DELETE W` | Workspaces y todos los que implementan `IWorkspaceContents` | Workspace | — | Owner | — |
 | Invitación | AcceptInvitation | `POST /invitations/{token}/accept` | Workspaces | Membership | MemberJoined | Destinatario | — |

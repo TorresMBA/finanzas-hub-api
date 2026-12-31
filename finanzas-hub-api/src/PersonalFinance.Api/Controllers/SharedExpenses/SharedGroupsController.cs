@@ -72,6 +72,28 @@ public sealed class CreateSharedExpenseRequest
     public Guid? CategoryId { get; init; }
 }
 
+public sealed class EditSharedExpenseRequest
+{
+    [Required, StringLength(SharedGroup.MaxDescriptionLength, MinimumLength = 1)]
+    public string Description { get; init; } = string.Empty;
+
+    /// <summary>Positive, in the currency of the group.</summary>
+    [Required]
+    public decimal? TotalAmount { get; init; }
+
+    [Required]
+    public Guid? PaidByUserId { get; init; }
+
+    [Required]
+    public DateOnly? OccurredOn { get; init; }
+
+    public SplitType SplitType { get; init; } = SplitType.Equal;
+
+    /// <summary>Everyone it is split among, not only who changes.</summary>
+    [Required, MinLength(1)]
+    public IReadOnlyList<SplitParticipantRequest> Participants { get; init; } = [];
+}
+
 public sealed class RecordSettlementRequest
 {
     /// <summary>Who pays: the one who owed.</summary>
@@ -225,6 +247,26 @@ public sealed class SharedGroupsController : ApiControllerBase
                 cancellationToken),
             detail => Created($"/api/v1/workspaces/{workspaceId}/shared-groups/{groupId}", detail));
     }
+
+    /// <summary>
+    /// Replaces what the expense says, by who registered it or who paid it, while nobody has repaid any of it. What who
+    /// paid put in one of their accounts changes with it; if someone else paid, it is voided.
+    /// </summary>
+    [HttpPatch("{groupId:guid}/expenses/{expenseId:guid}", Name = "EditSharedExpense")]
+    [ProducesResponseType<SharedGroupDetailResponse>(StatusCodes.Status200OK)]
+    [Problem(StatusCodes.Status400BadRequest)]
+    [Problem(StatusCodes.Status403Forbidden)]
+    [Problem(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> EditExpense(
+        Guid workspaceId, Guid groupId, Guid expenseId, EditSharedExpenseRequest request,
+        [FromServices] ICommandHandler<EditSharedExpenseCommand, SharedGroupDetailResponse> handler, CancellationToken cancellationToken) =>
+        ToActionResult(
+            await handler.HandleAsync(
+                new EditSharedExpenseCommand(
+                    groupId, expenseId, request.Description, request.TotalAmount!.Value, request.PaidByUserId!.Value, request.OccurredOn!.Value, request.SplitType,
+                    request.Participants.Select(participant => new SplitInput(participant.UserId!.Value, participant.Value)).ToList()),
+                cancellationToken),
+            Ok);
 
     /// <summary>Who paid the expense puts it in one of their accounts, when they did not when registering it.</summary>
     [HttpPost("{groupId:guid}/expenses/{expenseId:guid}/link-account", Name = "LinkSharedExpenseAccount")]

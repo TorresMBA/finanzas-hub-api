@@ -72,7 +72,7 @@ public sealed class ExpenseShare
 
     public Guid UserId { get; private set; }
 
-    public decimal Amount { get; private set; }
+    public decimal Amount { get; internal set; }
 
     public decimal PaidAmount { get; internal set; }
 
@@ -80,8 +80,8 @@ public sealed class ExpenseShare
 }
 
 /// <summary>
-/// Something one member paid for several. The parts are fixed when it is registered; who paid is owed the part
-/// of each of the others, and their own part is paid from the start.
+/// Something one member paid for several. Its parts can change while nobody has repaid any; who paid is owed the
+/// part of each of the others, and their own part is paid from the start.
 /// </summary>
 public sealed class SharedExpense
 {
@@ -137,12 +137,41 @@ public sealed class SharedExpense
     public SharedExpenseStatus Status =>
         IsCancelled ? SharedExpenseStatus.Cancelled
         : _shares.All(share => share.Pending == 0) ? SharedExpenseStatus.Settled
-        : _shares.Any(share => share.UserId != PaidByUserId && share.PaidAmount > 0) ? SharedExpenseStatus.PartiallyPaid
+        : HasRepayments ? SharedExpenseStatus.PartiallyPaid
         : SharedExpenseStatus.Pending;
 
     public ExpenseShare? ShareOf(Guid userId) => _shares.FirstOrDefault(share => share.UserId == userId);
 
-    internal void AddShare(ExpenseShare share) => _shares.Add(share);
+    /// <summary>Whether someone other than who paid already repaid some of it: from then on it neither changes nor is cancelled.</summary>
+    public bool HasRepayments => _shares.Any(share => share.UserId != PaidByUserId && share.PaidAmount > 0);
+
+    internal void Rewrite(string description, decimal totalAmount, Guid paidByUserId, DateOnly occurredOn, SplitType splitType, IReadOnlyList<(Guid UserId, decimal Amount)> parts)
+    {
+        Description = description;
+        TotalAmount = totalAmount;
+        PaidByUserId = paidByUserId;
+        OccurredOn = occurredOn;
+        SplitType = splitType;
+        SetShares(parts);
+    }
+
+    /// <summary>Who paid owes their own part to nobody. A person who stays keeps their row, so it is updated and not replaced.</summary>
+    internal void SetShares(IReadOnlyList<(Guid UserId, decimal Amount)> parts)
+    {
+        _shares.RemoveAll(share => parts.All(part => part.UserId != share.UserId));
+        foreach (var (userId, amount) in parts)
+        {
+            var paid = userId == PaidByUserId ? amount : 0m;
+            if (ShareOf(userId) is { } share)
+            {
+                (share.Amount, share.PaidAmount) = (amount, paid);
+            }
+            else
+            {
+                _shares.Add(new ExpenseShare(userId, amount, paid));
+            }
+        }
+    }
 }
 
 /// <summary>How much of a payment went to each expense.</summary>
@@ -436,6 +465,21 @@ public sealed class SharedGroup : AggregateRoot
             return NotAMember;
         }
 
+        var valid = ValidateExpense(description, totalAmount, paidByUserId, splitType, participants);
+        if (valid.IsFailure)
+        {
+            return valid.Error;
+        }
+
+        var expense = new SharedExpense(NewId(), valid.Value.Description, totalAmount, paidByUserId, occurredOn, splitType, actorUserId, now);
+        expense.SetShares(valid.Value.Parts);
+        _expenses.Add(expense);
+        return expense;
+    }
+
+    private Result<(string Description, IReadOnlyList<(Guid UserId, decimal Amount)> Parts)> ValidateExpense(
+        string? description, decimal totalAmount, Guid paidByUserId, SplitType splitType, IReadOnlyList<SplitInput> participants)
+    {
         if (Status != GroupStatus.Active)
         {
             return Archived;
@@ -463,14 +507,46 @@ public sealed class SharedGroup : AggregateRoot
             return split.Error;
         }
 
-        var expense = new SharedExpense(NewId(), text, totalAmount, paidByUserId, occurredOn, splitType, actorUserId, now);
-        foreach (var (userId, amount) in split.Value)
+        return (text, split.Value);
+    }
+
+    /// <summary>Whether this person may change the expense: they registered it or paid it, and nobody has repaid any of it.</summary>
+    public bool CanEditExpense(Guid actorUserId, SharedExpense expense) =>
+        Status == GroupStatus.Active && !expense.IsCancelled && !expense.HasRepayments && ActiveMember(actorUserId) is not null
+        && (actorUserId == expense.CreatedByUserId || actorUserId == expense.PaidByUserId);
+
+    /// <summary>Replaces what an expense says, by who registered it or who paid. Not once someone repaid part of it: those payments are voided first.</summary>
+    public Result<SharedExpense> EditExpense(
+        Guid actorUserId, Guid expenseId, string? description, decimal totalAmount, Guid paidByUserId, DateOnly occurredOn, SplitType splitType,
+        IReadOnlyList<SplitInput> participants)
+    {
+        if (_expenses.FirstOrDefault(candidate => candidate.Id == expenseId) is not { } expense)
         {
-            // Who paid owes their own part to nobody.
-            expense.AddShare(new ExpenseShare(userId, amount, userId == paidByUserId ? amount : 0m));
+            return ExpenseNotFound;
         }
 
-        _expenses.Add(expense);
+        if (ActiveMember(actorUserId) is null || (actorUserId != expense.CreatedByUserId && actorUserId != expense.PaidByUserId))
+        {
+            return Error.Forbidden("shared.expense.not_yours", "Only who registered the expense or who paid it can change or cancel it.");
+        }
+
+        if (expense.IsCancelled)
+        {
+            return ExpenseCancelled;
+        }
+
+        if (expense.HasRepayments)
+        {
+            return ExpenseHasPayments;
+        }
+
+        var valid = ValidateExpense(description, totalAmount, paidByUserId, splitType, participants);
+        if (valid.IsFailure)
+        {
+            return valid.Error;
+        }
+
+        expense.Rewrite(valid.Value.Description, totalAmount, paidByUserId, occurredOn, splitType, valid.Value.Parts);
         return expense;
     }
 
@@ -479,12 +555,12 @@ public sealed class SharedGroup : AggregateRoot
     {
         if (_expenses.FirstOrDefault(candidate => candidate.Id == expenseId) is not { } expense)
         {
-            return Error.NotFound("shared.expense.not_found", "The expense was not found.");
+            return ExpenseNotFound;
         }
 
         if (ActiveMember(actorUserId) is null || (actorUserId != expense.CreatedByUserId && actorUserId != expense.PaidByUserId))
         {
-            return Error.Forbidden("shared.expense.not_yours", "Only who registered the expense or who paid it can cancel it.");
+            return Error.Forbidden("shared.expense.not_yours", "Only who registered the expense or who paid it can change or cancel it.");
         }
 
         if (expense.IsCancelled)
@@ -492,9 +568,9 @@ public sealed class SharedGroup : AggregateRoot
             return expense;
         }
 
-        if (expense.Shares.Any(share => share.UserId != expense.PaidByUserId && share.PaidAmount > 0))
+        if (expense.HasRepayments)
         {
-            return Error.BusinessRule("shared.expense.has_payments", "Someone already repaid part of this expense. Void those payments first.");
+            return ExpenseHasPayments;
         }
 
         expense.CancelledAt = now;
@@ -639,7 +715,7 @@ public sealed class SharedGroup : AggregateRoot
     {
         if (_expenses.FirstOrDefault(candidate => candidate.Id == expenseId) is not { } expense)
         {
-            return Error.NotFound("shared.expense.not_found", "The expense was not found.");
+            return ExpenseNotFound;
         }
 
         if (ActiveMember(actorUserId) is null || actorUserId != expense.PaidByUserId)
@@ -649,7 +725,7 @@ public sealed class SharedGroup : AggregateRoot
 
         if (expense.IsCancelled)
         {
-            return Error.BusinessRule("shared.expense.cancelled", "That expense was cancelled.");
+            return ExpenseCancelled;
         }
 
         return expense.PayerOperationId is not null
@@ -667,6 +743,13 @@ public sealed class SharedGroup : AggregateRoot
         expense.PayerCategoryId = categoryId;
     }
 
+    /// <summary>The expense has another payer: the movement of the previous one is no longer its.</summary>
+    public void UnlinkPayerOperation(SharedExpense expense)
+    {
+        expense.PayerOperationId = null;
+        expense.PayerCategoryId = null;
+    }
+
     public void LinkOperation(Settlement settlement, Guid userId, Guid operationId)
     {
         if (userId == settlement.FromUserId)
@@ -680,6 +763,13 @@ public sealed class SharedGroup : AggregateRoot
     }
 
     private static Error AmountInvalid => Error.Validation("shared.amount_invalid", "The amount must be greater than zero, with two decimals at most.");
+
+    private static Error ExpenseNotFound => Error.NotFound("shared.expense.not_found", "The expense was not found.");
+
+    private static Error ExpenseCancelled => Error.BusinessRule("shared.expense.cancelled", "That expense was cancelled.");
+
+    private static Error ExpenseHasPayments =>
+        Error.BusinessRule("shared.expense.has_payments", "Someone already repaid part of this expense. Void those payments first.");
 
     private static Error SettlementNotFound => Error.NotFound("shared.settlement.not_found", "The payment was not found.");
 
