@@ -7,7 +7,7 @@ Tres versiones pequeñas en lugar de una 1.1 grande: cada una se puede desplegar
 
 Tamaño: **S** toca una capa o una pantalla; **M** es una porción vertical completa; **L** añade modelo, migración y pantallas nuevas.
 
-**Numeración (30-dic-2026).** Los puntos 5 y 7 de la 1.1 salieron en la 1.2.0, así que los movimientos programados pasan a la 1.3 y las tarjetas a la 1.4.
+**Numeración (30-dic-2026).** Los puntos 5 y 7 de la 1.1 salieron en la 1.2.0, así que los movimientos programados pasan a la 1.3 y las tarjetas a la 1.4. La 1.3.0 (31-dic-2026) salió con los puntos 1, 2 y 5; el 3 y el 4 esperan a la sincronización con Bluecoins.
 
 ## Antes de empezar: cerrar la 1.0
 

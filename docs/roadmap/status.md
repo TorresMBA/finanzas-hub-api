@@ -86,11 +86,13 @@ Seis de las ocho mejoras de la 1.1 del [plan](plan-webapp.md) y las correcciones
 
 Editar un gasto compartido y «Tu círculo»: con ellos quedan completas las funciones del plan de la 1.1. Sin migraciones. Lo siguiente es la 1.3, movimientos programados.
 
-La web 1.2.0 está en dev. La API no: su build #34 no pasó el quality gate por un aviso nuevo (S2325, en `SharedGroup`), corregido el 31-dic-2026 en `develop`. Hasta desplegar la API, «Editar» en un gasto compartido no funciona en dev.
+La web 1.2.0 está en dev. La API no: su build #34 no pasó el quality gate por un aviso nuevo (S2325, en `SharedGroup`), corregido en la 1.3.0. Hasta desplegar la API 1.3.0, «Editar» en un gasto compartido no funciona en dev.
 
-### 1.3, en curso
+### 1.3.0 (31-dic-2026, API, Worker y web)
 
-Hecho (31-dic-2026): editar un movimiento programado, sin migración, y las frecuencias semanal y quincenal, con `AddWeeklyAndSemiMonthlyRules`. También las fechas de metas y depósitos en el Calendario, sin migración. Las transferencias programadas y el aporte automático a una meta esperan a decidir cómo conviven con la sincronización de Bluecoins.
+Tres de los cinco puntos de la 1.3 y la primera fase de Bluecoins. En local: 335 tests del backend, 170 de la web y 35 E2E en verde. Falta desplegarla y probarla en dev con el [manual](../product/manual-de-pruebas.md).
+
+Incluye: editar un movimiento programado, sin migración, y las frecuencias semanal y quincenal, con `AddWeeklyAndSemiMonthlyRules`. También las fechas de metas y depósitos en el Calendario, sin migración. Las transferencias programadas y el aporte automático a una meta esperan a decidir cómo conviven con la sincronización de Bluecoins.
 
 ### Sincronización con Bluecoins
 
