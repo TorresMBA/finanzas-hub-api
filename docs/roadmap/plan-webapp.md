@@ -40,7 +40,7 @@ Son comprobaciones en Mercury, no código.
 | # | Qué | Tamaño |
 |---|---|---|
 | 1 | Editar una regla: cambia las fechas futuras y conserva lo ya registrado. **Hecho** (31-dic-2026) | M |
-| 2 | Frecuencias semanal y quincenal | M |
+| 2 | Frecuencias semanal y quincenal. **Hecho** (31-dic-2026) | M |
 | 3 | Programar transferencias y pagos de tarjeta | L |
 | 4 | Aporte automático a una meta | M, después del 3 |
 | 5 | Fecha objetivo de las metas y vencimiento de los depósitos en el Calendario | S |

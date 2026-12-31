@@ -67,7 +67,7 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 
 <!-- generated:start -->
 
-> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20261230001514_AllowNewTransferFee`.
+> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20261231065410_AddWeeklyAndSemiMonthlyRules`.
 
 **47 tablas** en 12 esquemas, **56 índices** secundarios, **27 claves foráneas** y **54 restricciones CHECK**.
 
@@ -1133,7 +1133,7 @@ erDiagram
 
 #### `scheduling.recurring_rules`
 
-An income or an expense a person expects on a date, once or every month or year. The rule is a plan: its future dates are calculated, never stored, and only what was registered or skipped leaves a row.
+An income or an expense a person expects on a date, once or every so often. The rule is a plan: its future dates are calculated, never stored, and only what was registered or skipped leaves a row.
 
 | Columna | Tipo | Nulo | Notas |
 |---|---|---|---|
@@ -1165,7 +1165,7 @@ An income or an expense a person expects on a date, once or every month or year.
 | Restricción CHECK | Condición |
 |---|---|
 | `ck_recurring_rules_amount` | `amount > 0` |
-| `ck_recurring_rules_frequency` | `frequency IN ('Once', 'Monthly', 'Yearly')` |
+| `ck_recurring_rules_frequency` | `frequency IN ('Once', 'Weekly', 'SemiMonthly', 'Monthly', 'Yearly')` |
 | `ck_recurring_rules_period` | `ends_on IS NULL OR ends_on >= starts_on` |
 | `ck_recurring_rules_posting_mode` | `posting_mode IN ('Automatic', 'Confirm')` |
 | `ck_recurring_rules_status` | `status IN ('Active', 'Paused', 'Ended')` |
@@ -1508,7 +1508,7 @@ How much of a payment went to each expense.
 
 #### `shared_expenses.shared_expenses`
 
-Something one member paid for several. The parts are fixed when it is registered; who paid is owed the part of each of the others, and their own part is paid from the start.
+Something one member paid for several. Its parts can change while nobody has repaid any; who paid is owed the part of each of the others, and their own part is paid from the start.
 
 | Columna | Tipo | Nulo | Notas |
 |---|---|---|---|

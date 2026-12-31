@@ -39,7 +39,7 @@ public sealed class CreateRecurringRuleRequest : RecurringRuleTermsRequest
     [Required]
     public RuleType? Type { get; init; }
 
-    /// <summary>The first date. The following ones fall on the same day of the month.</summary>
+    /// <summary>The first date. The following ones fall on the same day of the week or of the month; semi-monthly ones, on the 15th and the last day of each month.</summary>
     [Required]
     public DateOnly? StartsOn { get; init; }
 
@@ -85,7 +85,7 @@ public sealed class SchedulingController : ApiControllerBase
         Guid workspaceId, [FromServices] IQueryHandler<ListRecurringRulesQuery, IReadOnlyList<RecurringRuleResponse>> handler, CancellationToken cancellationToken) =>
         ToActionResult(await handler.HandleAsync(new ListRecurringRulesQuery(), cancellationToken), Ok);
 
-    /// <summary>Schedules an income or an expense: once, every month or every year.</summary>
+    /// <summary>Schedules an income or an expense: once, every week, twice a month, every month or every year.</summary>
     [HttpPost("recurring-rules", Name = "CreateRecurringRule")]
     [ProducesResponseType<RecurringRuleResponse>(StatusCodes.Status201Created)]
     [Problem(StatusCodes.Status400BadRequest)]

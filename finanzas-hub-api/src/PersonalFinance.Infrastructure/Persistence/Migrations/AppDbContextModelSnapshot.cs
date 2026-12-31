@@ -1799,7 +1799,7 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_recurring_rules_amount", "amount > 0");
 
-                            t.HasCheckConstraint("ck_recurring_rules_frequency", "frequency IN ('Once', 'Monthly', 'Yearly')");
+                            t.HasCheckConstraint("ck_recurring_rules_frequency", "frequency IN ('Once', 'Weekly', 'SemiMonthly', 'Monthly', 'Yearly')");
 
                             t.HasCheckConstraint("ck_recurring_rules_period", "ends_on IS NULL OR ends_on >= starts_on");
 

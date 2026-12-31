@@ -88,7 +88,7 @@ Editar un gasto compartido y «Tu círculo»: con ellos quedan completas las fun
 
 ### 1.3, en curso
 
-Hecho: editar un movimiento programado (31-dic-2026, sin migración). Sigue: frecuencias semanal y quincenal, y las fechas de metas y depósitos en el Calendario.
+Hecho (31-dic-2026): editar un movimiento programado, sin migración, y las frecuencias semanal y quincenal, con `AddWeeklyAndSemiMonthlyRules`. Sigue: las fechas de metas y depósitos en el Calendario. Las transferencias programadas y el aporte automático a una meta esperan a decidir cómo conviven con la sincronización de Bluecoins.
 
 ### Pendiente después de la 1.1
 
