@@ -86,13 +86,26 @@ internal sealed class OtherBooks(ILedgerDb db, ICurrentUser currentUser, IWorksp
 
     public async Task<RateTable> RatesAsync(BookInfo book, CancellationToken cancellationToken)
     {
-        if (book.BaseCurrency is not { } baseCurrency || currentUser.UserId is not { } userId)
+        return currentUser.UserId is { } userId ? await RatesAsync(book.WorkspaceId, userId, book.BaseCurrency, cancellationToken) : new RateTable(book.BaseCurrency, []);
+    }
+
+    /// <summary>The rates of who owns a movement, to value it with them when someone else's change reaches it.</summary>
+    public async Task<RateTable> RatesOfOwnerAsync(Operation operation, CancellationToken cancellationToken)
+    {
+        var membership = await access.GetActiveMembershipAsync(operation.WorkspaceId, operation.OwnerUserId, cancellationToken);
+        return await RatesAsync(
+            operation.WorkspaceId, operation.OwnerUserId, membership?.Personal?.BaseCurrency ?? membership?.BaseCurrency, cancellationToken);
+    }
+
+    private async Task<RateTable> RatesAsync(Guid bookId, Guid userId, string? baseCurrency, CancellationToken cancellationToken)
+    {
+        if (baseCurrency is null)
         {
-            return new RateTable(book.BaseCurrency, []);
+            return new RateTable(null, []);
         }
 
         var rates = await db.ExchangeRates.IgnoreQueryFilters().AsNoTracking()
-            .Where(rate => rate.OwnerUserId == userId && rate.WorkspaceId == book.WorkspaceId && rate.BaseCurrency == baseCurrency)
+            .Where(rate => rate.OwnerUserId == userId && rate.WorkspaceId == bookId && rate.BaseCurrency == baseCurrency)
             .ToListAsync(cancellationToken);
         return new RateTable(baseCurrency, rates);
     }

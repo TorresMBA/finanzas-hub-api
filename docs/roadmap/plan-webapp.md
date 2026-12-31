@@ -26,7 +26,7 @@ Son comprobaciones en Mercury, no código.
 | 2 | Aclarar el saldo inicial en Transacciones | **Hecho** (29-dic-2026). Lo pidieron los clientes: con una cuenta recién abierta, Ingresos sale en 0 y el neto en negativo. Ver decisión 1 | M |
 | 3 | Aplicar el formato de fecha y la región elegidos en Preferencias | **Hecho** (29-dic-2026), junto con el día en que empieza la semana en el Calendario. Los nombres de los meses siguen en español. La pantalla los guardaba, pero todo se mostraba en `es-PE`. Un solo lugar para formatear fechas y números, en `shared/ui`. No incluye traducir la aplicación: la opción «English» cambia solo los formatos y su texto debe decirlo | M |
 | 4 | Editar una transferencia | **Hecho** (29-dic-2026), dentro de un libro y con su comisión. Entre libros se sigue anulando y registrando de nuevo | M |
-| 5 | Editar un gasto compartido mientras nadie lo haya pagado | Hoy se cancela y se registra de nuevo. Si quien pagó lo llevó a su cuenta, ese movimiento cambia con él | M |
+| 5 | Editar un gasto compartido mientras nadie lo haya pagado | **Hecho** (30-dic-2026). Antes se cancelaba y se registraba de nuevo. Si quien pagó lo llevó a su cuenta, ese movimiento cambia con él | M |
 | 6 | Que el login no distinga una cuenta bloqueada de una que no existe | **Hecho** (29-dic-2026), y tampoco el registro. Antes `auth.locked_out` revelaba que la cuenta existe | S |
 | 7 | Invitar desde Metas y Gastos compartidos, y gestionar el círculo (resto de la porción D) | Hoy hay que ir a Configuración | M |
 | 8 | Que el Worker salga `unhealthy` si no llega a su base | **Hecho** (29-dic-2026). El de prod apuntaba a la base de dev y aparecía `healthy`: con WhatsApp apagado, su job terminaba bien sin tocar la base y mantenía el latido | S |

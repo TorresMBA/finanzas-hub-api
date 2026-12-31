@@ -50,6 +50,7 @@ Permisos: **D** dueño, **P** participante, **M** miembro del workspace, **A** A
 | Compartidos | CreateGroup | `POST W/shared-groups` | SharedExpenses | SharedGroup, GroupMember | — | M | — |
 | Compartidos | DeleteSharedGroup (ADR-024) | `DELETE W/shared-groups/{id}` | SharedExpenses | SharedGroup | — | Admin del grupo | Señal |
 | Compartidos | CreateExpense, PublishExpense | `POST W/shared-groups/{id}/expenses`, `.../publish` | SharedExpenses, Ledger | SharedExpense, Share | SharedExpensePublished | P | Señal |
+| Compartidos | EditExpense | `PATCH W/shared-groups/{id}/expenses/{expenseId}` | SharedExpenses, Ledger | SharedExpense, Share, Operation | — | Creador o pagador | Señal |
 | Compartidos | RecordSettlement | `POST W/shared-groups/{id}/settlements` | SharedExpenses, Ledger | Settlement, Allocation, Operation | SettlementRecorded | Parte | Señal |
 | Compartidos | LinkSettlementToAccount | `POST .../settlements/{sid}/link-account` | SharedExpenses, Ledger | Settlement, Operation | — | Parte | — |
 | Compartidos | RemindMember | `POST .../members/{mid}/remind` | SharedExpenses, Notifications | Notification | — | Acreedor | — |

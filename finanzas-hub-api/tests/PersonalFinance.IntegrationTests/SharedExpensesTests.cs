@@ -202,4 +202,61 @@ public class SharedExpensesTests(ApiFixture api)
         var left = Assert.Single(Assert.Single(paid.GetProperty("debts").EnumerateArray()).GetProperty("items").EnumerateArray());
         Assert.Equal(("Mercado", 50m), (left.GetProperty("description").GetString(), left.Money("pending")));
     }
+
+    [Fact]
+    public async Task Editing_an_expense_nobody_repaid_moves_what_each_owes_and_the_movement_in_the_account_of_who_paid()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var hub = brian.PersonalWorkspaceId;
+        async Task<TestAccount> JoinAsync(string name)
+        {
+            var email = Accounts.NewEmail(name.ToLowerInvariant());
+            return await api.RegisterAsync(name, invitationToken: await api.InviteAsync(brian, hub, email), email: email);
+        }
+
+        var (juan, pedro, ana) = (await JoinAsync("Juan"), await JoinAsync("Pedro"), await JoinAsync("Ana"));
+        var bcp = (await brian.OpenAccountAsync("BCP", 1000m)).Id();
+        var food = await brian.CategoryIdAsync("Supermercado");
+        var groupId = (await PostAsync(brian, Url(hub), new { name = "Depa", memberUserIds = new[] { juan.UserId, pedro.UserId } })).GetProperty("group").Id();
+        var expenses = Url(hub, $"/{groupId}/expenses");
+        object[] Among(params TestAccount[] people) => people.Select(person => (object)new { userId = person.UserId }).ToArray();
+        object Dinner(decimal total, TestAccount payer, params TestAccount[] people) =>
+            new { description = "Cena", totalAmount = total, paidByUserId = payer.UserId, occurredOn = "2026-10-02", splitType = "equal", participants = Among(people) };
+        async Task<JsonElement> EditAsync(TestAccount person, Guid id, object body)
+        {
+            var response = await person.Client.PatchAsJsonAsync($"{expenses}/{id}", body);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return Expense(await response.Content.ReadFromJsonAsync<JsonElement>(), "Cena");
+        }
+
+        async Task<string> NoticesAsync(TestAccount person) => (await person.Client.GetFromJsonAsync<JsonElement>("/api/v1/me/notifications")).GetRawText();
+
+        // Juan registers a dinner Brian paid, and Brian puts its 300 in BCP.
+        var dinner = Expense(await PostAsync(juan, expenses, Dinner(300m, brian, brian, juan, pedro)), "Cena");
+        await PostAsync(brian, $"{expenses}/{dinner.Id()}/link-account", new { accountId = bcp, categoryId = food });
+        Assert.Equal((true, 700m), (dinner.GetProperty("canEdit").GetBoolean(), await brian.BalanceAsync(bcp)));
+
+        // It was 200 and Pedro was not there. Juan corrects it: the account of Brian follows, as if it had been registered so, and he is told.
+        var edited = await EditAsync(juan, dinner.Id(), Dinner(200m, brian, brian, juan));
+        Assert.Equal([100m, 100m], Shares(edited, brian, juan));
+        Assert.Equal((800m, 200m), (await brian.BalanceAsync(bcp), (await brian.TransactionsAsync()).GetProperty("baseTotals").Money("expense")));
+        Assert.Contains("Juan cambi", await NoticesAsync(brian));
+        Assert.Contains("Ya no tienes parte", await NoticesAsync(pedro));
+        Assert.DoesNotContain(bcp.ToString(), edited.GetRawText());
+
+        // Nobody else changes it: Pedro is in the group but did not register or pay it; for Ana the group does not exist.
+        Assert.Equal("shared.expense.not_yours", await Accounts.CodeOfAsync(await pedro.Client.PatchAsJsonAsync($"{expenses}/{dinner.Id()}", Dinner(1m, brian, brian, juan))));
+        Assert.Equal(HttpStatusCode.NotFound, (await ana.Client.PatchAsJsonAsync($"{expenses}/{dinner.Id()}", Dinner(1m, brian, brian, juan))).StatusCode);
+
+        // Once Juan repays part of it, it stands.
+        var settlements = Url(hub, $"/{groupId}/settlements");
+        var paid = await PostAsync(juan, settlements, new { fromUserId = juan.UserId, toUserId = brian.UserId, amount = 40m });
+        Assert.False(Expense(paid, "Cena").GetProperty("canEdit").GetBoolean());
+        Assert.Equal("shared.expense.has_payments", await Accounts.CodeOfAsync(await brian.Client.PatchAsJsonAsync($"{expenses}/{dinner.Id()}", Dinner(300m, brian, brian, juan))));
+        Assert.Equal(HttpStatusCode.OK, (await juan.Client.PostAsync($"{settlements}/{paid.GetProperty("settlements")[0].Id()}/void", null)).StatusCode);
+
+        // It was Pedro who paid: Brian spent nothing, so his movement is voided, and he owes Pedro his part.
+        var pedros = await EditAsync(brian, dinner.Id(), Dinner(200m, pedro, brian, juan));
+        Assert.Equal(("Pedro", 100m, 1000m), (pedros.GetProperty("paidByName").GetString(), pedros.Money("myPending"), await brian.BalanceAsync(bcp)));
+    }
 }
