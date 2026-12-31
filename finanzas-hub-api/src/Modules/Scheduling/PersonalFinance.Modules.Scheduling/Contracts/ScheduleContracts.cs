@@ -12,6 +12,30 @@ public interface IScheduleQueries
     Task<IReadOnlyList<UpcomingPayment>> GetUpcomingAsync(DateOnly from, DateOnly to, int count, CancellationToken cancellationToken);
 }
 
+public enum CalendarDateKind
+{
+    /// <summary>The day by which a goal should be reached; its amount is what is still missing.</summary>
+    GoalTarget,
+
+    /// <summary>The day a term deposit matures; its amount is what it will be worth.</summary>
+    DepositMaturity
+}
+
+/// <summary>A day to keep in mind. It moves no money: it is never registered, skipped nor added to what is to be paid or received.</summary>
+/// <param name="Id">Of what it is about, in its module.</param>
+/// <param name="Amount">In <paramref name="Currency"/>; 0 when there is none to tell.</param>
+/// <param name="Where">What tells it apart in a line, as the bank of a deposit. Empty when there is nothing to add.</param>
+public sealed record CalendarDate(Guid Id, DateOnly Date, CalendarDateKind Kind, string Description, decimal Amount, string Currency, string Where);
+
+/// <summary>
+/// The dates another module puts on the calendar of the current person. Scheduling does not know what they are
+/// about; each module answers only with what that person may see in the open workspace.
+/// </summary>
+public interface ICalendarDates
+{
+    Task<IReadOnlyList<CalendarDate>> GetAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Something another module checks once a day for each person, in the cycle that runs their schedule: it acts as
 /// that person, in their personal workspace. Scheduling does not know what the module does, only that it runs.

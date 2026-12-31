@@ -6,6 +6,7 @@ using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Modules.Goals.Application.Abstractions;
 using PersonalFinance.Modules.Goals.Contracts;
 using PersonalFinance.Modules.Goals.Domain;
+using PersonalFinance.Modules.Scheduling.Contracts;
 using PersonalFinance.Modules.Workspaces.Contracts;
 
 namespace PersonalFinance.Modules.Goals.Application;
@@ -153,6 +154,18 @@ internal sealed class GetGoalDetailHandler(IGoalsDb db, GoalReader reader, ICurr
                     goal.Contributions.Where(contribution => contribution.OccurredOn.Year == month.Year && contribution.OccurredOn.Month == month.Month).Sum(contribution => contribution.Signed)))
                 .ToList());
     }
+}
+
+/// <summary>The target dates of the open goals the person takes part in, for their calendar.</summary>
+internal sealed class GoalCalendarDates(IGoalsDb db) : ICalendarDates
+{
+    public async Task<IReadOnlyList<CalendarDate>> GetAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        (await db.Goals.AsNoTracking()
+            .Where(goal => goal.Status == GoalStatus.Active && goal.TargetDate >= from && goal.TargetDate <= to)
+            .ToListAsync(cancellationToken))
+        .Select(goal => new CalendarDate(
+            goal.Id, goal.TargetDate!.Value, CalendarDateKind.GoalTarget, $"Meta: {goal.Name}", goal.Remaining, goal.Currency, goal.IsShared ? "Compartida" : string.Empty))
+        .ToList();
 }
 
 internal sealed class GoalQueries(IGoalsDb db) : IGoalQueries

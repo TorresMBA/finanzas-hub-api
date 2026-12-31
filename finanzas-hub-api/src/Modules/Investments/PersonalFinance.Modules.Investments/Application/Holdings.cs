@@ -460,6 +460,18 @@ internal sealed class PortfolioValuation(IInvestmentsDb db, ILedgerQueries ledge
     }
 }
 
+/// <summary>The days the open term deposits of the person mature, for their calendar.</summary>
+internal sealed class DepositCalendarDates(PortfolioReader reader) : ICalendarDates
+{
+    public async Task<IReadOnlyList<CalendarDate>> GetAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        (await reader.OpenAsync(cancellationToken))
+        .Where(holding => holding.TermDeposit is { } terms && terms.MaturesOn >= from && terms.MaturesOn <= to)
+        .Select(holding => new CalendarDate(
+            holding.Id, holding.TermDeposit!.MaturesOn, CalendarDateKind.DepositMaturity, $"Vence {holding.Name}", holding.ProjectedValue ?? holding.Capital,
+            holding.Currency, holding.Institution ?? string.Empty))
+        .ToList();
+}
+
 /// <summary>
 /// Part of the daily cycle of each person: a term deposit that matures within a week is told once, so the person
 /// can decide whether to renew it or take the money.

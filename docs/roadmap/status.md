@@ -88,7 +88,7 @@ Editar un gasto compartido y «Tu círculo»: con ellos quedan completas las fun
 
 ### 1.3, en curso
 
-Hecho (31-dic-2026): editar un movimiento programado, sin migración, y las frecuencias semanal y quincenal, con `AddWeeklyAndSemiMonthlyRules`. Sigue: las fechas de metas y depósitos en el Calendario. Las transferencias programadas y el aporte automático a una meta esperan a decidir cómo conviven con la sincronización de Bluecoins.
+Hecho (31-dic-2026): editar un movimiento programado, sin migración, y las frecuencias semanal y quincenal, con `AddWeeklyAndSemiMonthlyRules`. También las fechas de metas y depósitos en el Calendario, sin migración. Las transferencias programadas y el aporte automático a una meta esperan a decidir cómo conviven con la sincronización de Bluecoins.
 
 ### Pendiente después de la 1.1
 
@@ -185,10 +185,9 @@ Lo que una fase cerrada no hizo y sigue debiéndose. Al retomar un punto, se bor
 
 | Pendiente | Se retoma |
 |---|---|
-| Editar una regla | Sin fecha. Se termina y se programa otra |
 | Programar una transferencia o un pago de tarjeta | Sin fecha. Una regla es un ingreso o un gasto |
-| Frecuencias semanal y quincenal, intervalos y política de fin de semana | Sin fecha. Hay una vez, cada mes y cada año |
-| `IScheduledActionHandler` e `ICalendarItemProvider` | Con el aporte automático a una meta, que la fase 8 dejó pendiente |
+| Intervalos (cada dos meses) y política de fin de semana | Sin fecha |
+| `IScheduledActionHandler` | Con el aporte automático a una meta, que la fase 8 dejó pendiente |
 | Pausar las reglas de quien pierde el acceso y avisarle | Sin fecha. Hoy esas reglas simplemente dejan de correr, y vuelven a correr si la persona recupera el acceso |
 | Ver el job del Worker registrar un movimiento | Sin verificar. El test corre el mismo caso de uso que el job, no la clase del job; en el E2E el Worker arrancó sin errores pero no tenía nada automático que registrar |
 
@@ -197,7 +196,6 @@ Lo que una fase cerrada no hizo y sigue debiéndose. Al retomar un punto, se bor
 | Pendiente | Se retoma |
 |---|---|
 | Aporte automático mensual a una meta | Sin fecha. Necesita que Scheduling programe acciones de otros módulos (`IScheduledActionHandler`) |
-| Fecha objetivo de la meta en el Calendario | Sin fecha, con `ICalendarItemProvider` |
 | Cuenta de ahorro propia como destino del aporte ("cuenta vinculada") | Sin fecha. Hoy todo aporte va al fondo de la meta, una cuenta que la aplicación abre a nombre de quien aporta |
 | Traspasar la propiedad de una meta | Sin fecha. Quien la creó no puede salir: la archiva o la cancela |
 | Meta en otra moneda que la cuenta | Fuera de alcance: la cuenta debe tener la moneda de la meta |

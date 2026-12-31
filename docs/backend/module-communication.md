@@ -35,7 +35,7 @@ Un módulo es un solo proyecto con tipos públicos, así que el compilador no im
 |---|---|---|
 | Leer datos de otro módulo | Llamada síncrona a su contrato | Budgets pide a Ledger el gasto por categoría |
 | Cambiar el estado de otro módulo de forma atómica | Llamada síncrona a su contrato dentro de la misma transacción; solo hacia módulos aguas arriba | Goals registra una transferencia en Ledger |
-| Que un módulo aguas arriba reaccione a algo aguas abajo | Interfaz definida por el de arriba e implementada por el de abajo | `IScheduledActionHandler` de Scheduling, implementado por Goals |
+| Que un módulo aguas arriba reaccione a algo aguas abajo | Interfaz definida por el de arriba e implementada por el de abajo | `ICalendarDates` de Scheduling, implementado por Goals e Investments |
 | Reaccionar a un hecho de otro módulo | Evento de dominio declarado en su `Contracts`, entregado en proceso | Budgets evalúa umbrales al recibir `OperationPosted` |
 | Avisar a una persona | `INotificationPublisher` | "Diego registró un gasto. Tu parte: S/ 128" |
 | Refrescar una pantalla abierta | `IRealtimeNotifier`, que envía la señal tras el commit | Señal `resource.changed` al grupo |
