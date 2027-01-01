@@ -26,6 +26,7 @@ Los dos hosts llaman a `AddInfrastructure`, así que leen las mismas claves; la 
 | `WhatsApp:VerifyToken` | **Sí** (valor que eliges tú y das a Meta) | Sí | — | Responder a la verificación del webhook |
 | `WhatsApp:PhoneNumberId`, `NoticeTemplate`, `CodeTemplate`, `TemplateLanguage`, `GraphApiVersion` | No | — | Sí | Número emisor y plantillas aprobadas |
 | `WhatsApp:ShowCodesWithoutAccount` | No, pero **nunca `true` fuera de Development** | Sí | — | Muestra en pantalla el código de verificación cuando no hay cuenta de WhatsApp |
+| `Bluecoins:GoogleServiceAccount` | **Sí**, clave privada de la cuenta de servicio en base64 | Sí | Sí | Leer las carpetas de Google Drive que cada persona comparte con ella ([bluecoins-drive.md](bluecoins-drive.md)) |
 | `Cors:AllowedOrigins`, `Frontend:BaseUrl`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `RateLimiting:*`, `Database:MigrateOnStartup` | No | Sí | Según la clave | Configuración, no secretos |
 
 ### Secretos que viven en la base
@@ -102,6 +103,7 @@ Sin SMTP los correos se escriben como `.eml` en `%TEMP%\personal-hub-mail`, y si
 | SMTP | Generar la nueva en el proveedor, cambiar `Email__SmtpPassword` en el `.env` del Worker y redesplegarlo |
 | WhatsApp `AccessToken` | Nuevo token en Meta, `.env` del Worker |
 | WhatsApp `AppSecret` | Restablecerlo en Meta, `.env` de la API. Hasta que coincidan se rechazan los eventos del webhook |
+| Cuenta de servicio de Google | Crear otra clave en la misma cuenta, cambiarla en el `.env` de la API **y** del Worker, redesplegar y eliminar la anterior |
 | Data Protection | Automática. Para invalidar todas las sesiones y enlaces de golpe, borrar las filas de `platform.data_protection_keys` y reiniciar la API |
 | Credenciales de Jenkins | En la configuración de Jenkins; los Jenkinsfile no cambian |
 

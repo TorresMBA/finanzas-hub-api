@@ -142,3 +142,20 @@ internal sealed class BluecoinsLinkConfiguration : IEntityTypeConfiguration<Blue
         builder.HasIndex(link => link.OperationId).IsUnique();
     }
 }
+
+internal sealed class BluecoinsConnectionConfiguration : IEntityTypeConfiguration<BluecoinsConnection>
+{
+    public void Configure(EntityTypeBuilder<BluecoinsConnection> builder)
+    {
+        builder.ToTable("bluecoins_connections", Schemas.Integrations);
+        builder.HasKey(connection => connection.Id);
+        builder.Property(connection => connection.Id).ValueGeneratedNever();
+        builder.Property(connection => connection.FolderId).HasMaxLength(100).IsRequired();
+        builder.Property(connection => connection.Code).HasMaxLength(32).IsRequired();
+        builder.Property(connection => connection.RequestedMatches).HasConversion<string>().HasMaxLength(16);
+        builder.Property(connection => connection.LastCheck).HasConversion<string>().HasMaxLength(32);
+        builder.Property(connection => connection.CopyHash).HasMaxLength(64);
+        builder.Property<uint>("Version").IsRowVersion();
+        builder.HasIndex(connection => new { connection.WorkspaceId, connection.OwnerUserId }).IsUnique().HasDatabaseName("ix_bluecoins_connections_owner");
+    }
+}

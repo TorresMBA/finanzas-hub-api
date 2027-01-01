@@ -16,13 +16,14 @@ Todo lo que corre sin una petición es un job del Worker, en `PersonalFinance.Wo
 | Vencimiento de tarjeta | Ledger, invocado por el ciclo de Scheduling | Cada 15 min | Clave de deduplicación |
 | Aportes automáticos a metas | Goals, vía `IScheduledActionHandler` | Con el ciclo de Scheduling | `(rule_id, scheduled_date)` |
 | Análisis de archivo importado | Integrations | Cada pocos segundos, sobre las sesiones en estado `Uploaded` | Estado de la sesión |
+| Sincronización de Bluecoins (`SyncBluecoinsJob`) | Integrations | Cada minuto mira a quién le toca; cada persona, cada 30 min o al pedirlo | Huella de la copia y enlace por movimiento |
 | Interés de cuotas (Fase 14) | Ledger | Diario | `(plan_id, number)` |
 | Tipos de cambio y precios (futuro) | Ledger, Investments | Diario | `(base, quote, as_of, source)` |
 | Invitaciones caducadas y notificaciones antiguas | Workspaces, Notifications | Diario | Natural |
 
 La evaluación de umbrales de presupuesto no es un job: es una reacción a `OperationPosted` dentro de la transacción del gasto (ver [module-communication.md](module-communication.md)).
 
-Hoy existen los tres primeros, el ciclo de Scheduling, el envío de WhatsApp (`SendWhatsAppJob`) y la purga diaria de Notifications (`PurgeNotificationHistoryJob`: avisos de más de 90 días, mensajes de WhatsApp ya enviados de más de 90 días y ids de eventos del webhook de más de 30; nunca un mensaje pendiente). Las invitaciones caducadas no se purgan todavía. El correo de los avisos va por la cola de correos de la plataforma. Sin servidor SMTP configurado, el de correos escribe cada mensaje como un archivo `.eml` en una carpeta, que es lo que se usa en local y en los tests E2E.
+Hoy existen los tres primeros, el ciclo de Scheduling, el envío de WhatsApp (`SendWhatsAppJob`), la sincronización de Bluecoins y la purga diaria de Notifications (`PurgeNotificationHistoryJob`: avisos de más de 90 días, mensajes de WhatsApp ya enviados de más de 90 días y ids de eventos del webhook de más de 30; nunca un mensaje pendiente). Las invitaciones caducadas no se purgan todavía. El correo de los avisos va por la cola de correos de la plataforma. Sin servidor SMTP configurado, el de correos escribe cada mensaje como un archivo `.eml` en una carpeta, que es lo que se usa en local y en los tests E2E.
 
 ### R.2 Cómo es un job
 

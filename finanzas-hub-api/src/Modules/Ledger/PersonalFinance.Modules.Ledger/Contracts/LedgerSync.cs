@@ -12,8 +12,10 @@ public sealed record LedgerSyncWrite(Guid OperationId, LedgerImportItem Item);
 /// <summary>A movement registered by hand or imported from a file that turns out to be one of the other application.</summary>
 public sealed record LedgerSyncAdoption(Guid OperationId, Guid SourceId);
 
+/// <param name="NewsFrom">New movements from this day on are told like any other: a large one, a budget that runs out. Null tells nothing.</param>
 public sealed record LedgerSyncBatch(
-    IReadOnlyList<LedgerSyncPost> Posts, IReadOnlyList<LedgerSyncWrite> Writes, IReadOnlyList<Guid> Voids, IReadOnlyList<LedgerSyncAdoption> Adoptions, string VoidReason);
+    IReadOnlyList<LedgerSyncPost> Posts, IReadOnlyList<LedgerSyncWrite> Writes, IReadOnlyList<Guid> Voids, IReadOnlyList<LedgerSyncAdoption> Adoptions, string VoidReason,
+    DateOnly? NewsFrom = null);
 
 /// <summary>What could not be done does not stop the rest: it says why, by the position it had in its list.</summary>
 /// <param name="Posted">The id of the operation of each post; null for one that was refused.</param>
@@ -32,8 +34,8 @@ public sealed record LedgerSyncedEntry(Guid OperationId, Guid AccountId, decimal
 
 /// <summary>
 /// How the movements the current person keeps in another application stay the same here. They belong to that
-/// application: nobody edits or voids them by hand. Being a copy of something already done, they announce nothing:
-/// no notice of a large movement, no budget alert.
+/// application: nobody edits or voids them by hand. Only new and recent ones are announced: what is brought of the
+/// past, edited or voided gives no notice of a large movement nor budget alert.
 /// </summary>
 public interface ILedgerSync
 {

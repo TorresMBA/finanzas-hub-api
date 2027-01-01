@@ -52,6 +52,17 @@ internal sealed class WorkspaceAccess(IWorkspacesDb db) : IWorkspaceAccess
                 (membership, workspace) => new WorkspaceMembershipInfo(
                     workspace.Id, membership.UserId, membership.Role, workspace.BaseCurrency, workspace.TimeZone, null, workspace.Kind))
             .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<WorkspaceMembershipInfo>> ListBooksAsync(CancellationToken cancellationToken) =>
+        await db.Workspaces.AsNoTracking()
+            .Where(workspace => workspace.Status != WorkspaceStatus.Archived && (workspace.IsPersonal || workspace.Kind != WorkspaceKind.Personal))
+            .Join(
+                db.Memberships.AsNoTracking().Where(membership => membership.Status == MembershipStatus.Active),
+                workspace => new { WorkspaceId = workspace.Id, UserId = workspace.OwnerUserId },
+                membership => new { membership.WorkspaceId, membership.UserId },
+                (workspace, membership) => new WorkspaceMembershipInfo(
+                    workspace.Id, membership.UserId, membership.Role, workspace.BaseCurrency, workspace.TimeZone, null, workspace.Kind))
+            .ToListAsync(cancellationToken);
 }
 
 internal sealed class WorkspaceDirectory(IWorkspacesDb db, IUserDirectory users) : IWorkspaceDirectory

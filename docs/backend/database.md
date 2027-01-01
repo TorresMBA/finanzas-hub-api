@@ -67,9 +67,9 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 
 <!-- generated:start -->
 
-> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270101075301_AddBluecoinsSync`.
+> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270101090820_AddBluecoinsConnections`.
 
-**51 tablas** en 12 esquemas, **62 índices** secundarios, **29 claves foráneas** y **55 restricciones CHECK**.
+**52 tablas** en 12 esquemas, **63 índices** secundarios, **29 claves foráneas** y **55 restricciones CHECK**.
 
 ### Tablas por esquema
 
@@ -84,7 +84,7 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 | `scheduling` | [`recurring_rules`](#schedulingrecurring_rules), [`occurrences`](#schedulingoccurrences) |
 | `goals` | [`goals`](#goalsgoals), [`goal_contributions`](#goalsgoal_contributions), [`goal_participants`](#goalsgoal_participants) |
 | `shared_expenses` | [`shared_groups`](#shared_expensesshared_groups), [`group_members`](#shared_expensesgroup_members), [`settlements`](#shared_expensessettlements), [`settlement_allocations`](#shared_expensessettlement_allocations), [`shared_expenses`](#shared_expensesshared_expenses), [`expense_shares`](#shared_expensesexpense_shares) |
-| `integrations` | [`bluecoins_links`](#integrationsbluecoins_links), [`bluecoins_syncs`](#integrationsbluecoins_syncs), [`categorization_rules`](#integrationscategorization_rules), [`import_records`](#integrationsimport_records), [`import_sessions`](#integrationsimport_sessions), [`bluecoins_accounts`](#integrationsbluecoins_accounts), [`bluecoins_categories`](#integrationsbluecoins_categories), [`import_accounts`](#integrationsimport_accounts), [`import_categories`](#integrationsimport_categories) |
+| `integrations` | [`bluecoins_connections`](#integrationsbluecoins_connections), [`bluecoins_links`](#integrationsbluecoins_links), [`bluecoins_syncs`](#integrationsbluecoins_syncs), [`categorization_rules`](#integrationscategorization_rules), [`import_records`](#integrationsimport_records), [`import_sessions`](#integrationsimport_sessions), [`bluecoins_accounts`](#integrationsbluecoins_accounts), [`bluecoins_categories`](#integrationsbluecoins_categories), [`import_accounts`](#integrationsimport_accounts), [`import_categories`](#integrationsimport_categories) |
 | `investments` | [`holdings`](#investmentsholdings), [`holding_movements`](#investmentsholding_movements), [`holding_valuations`](#investmentsholding_valuations) |
 | `platform` | [`data_protection_keys`](#platformdata_protection_keys), [`audit_log`](#platformaudit_log), [`idempotency_keys`](#platformidempotency_keys), [`outgoing_emails`](#platformoutgoing_emails) |
 
@@ -153,6 +153,7 @@ erDiagram
     platform__audit_log
     platform__idempotency_keys
     platform__outgoing_emails
+    integrations__bluecoins_connections
     ledger__exchange_rates
     notifications__channel_endpoints
     notifications__received_webhook_events
@@ -1568,6 +1569,26 @@ What one person owes of an expense, and how much of it they already repaid to wh
 
 ```mermaid
 erDiagram
+    integrations__bluecoins_connections {
+        uuid id PK
+        timestamptz checked_at
+        varchar code
+        timestamptz copy_at
+        varchar copy_hash
+        varchar folder_id
+        boolean is_enabled
+        varchar last_check
+        timestamptz next_check_at
+        uuid owner_user_id "ref"
+        timestamptz requested_at
+        varchar requested_matches
+        integer requested_removals
+        timestamptz started_at
+        timestamptz verified_at
+        xid xmin
+        integer waiting
+        uuid workspace_id "ref"
+    }
     integrations__bluecoins_links {
         uuid id PK
         bigint counter_external_id
@@ -1681,6 +1702,37 @@ erDiagram
     integrations__import_sessions ||--o{ integrations__import_categories : "session_id"
     categories__categories |o..o{ integrations__import_categories : "category_id"
 ```
+
+#### `integrations.bluecoins_connections`
+
+The folder of Google Drive a person keeps their copy of Bluecoins in, whether it is looked at, and how that is going. Anyone may type the address of a folder, and the reader of this installation may see folders of several people: so a folder is read only after its owner shows they can write in it, by creating a folder with a code.
+
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| `id` | uuid | no | PK |
+| `checked_at` | timestamp with time zone | sí |  |
+| `code` | character varying(32) | no |  |
+| `copy_at` | timestamp with time zone | sí |  |
+| `copy_hash` | character varying(64) | sí |  |
+| `folder_id` | character varying(100) | no |  |
+| `is_enabled` | boolean | no |  |
+| `last_check` | character varying(32) | sí |  |
+| `next_check_at` | timestamp with time zone | sí |  |
+| `owner_user_id` | uuid | no | ref. → `identity.users` (sin FK) |
+| `requested_at` | timestamp with time zone | sí |  |
+| `requested_matches` | character varying(16) | no |  |
+| `requested_removals` | integer | sí |  |
+| `started_at` | timestamp with time zone | sí |  |
+| `verified_at` | timestamp with time zone | sí |  |
+| `xmin` | xid | no | concurrencia optimista |
+| `waiting` | integer | no |  |
+| `workspace_id` | uuid | no | ref. → `workspaces.workspaces` (sin FK) |
+
+Índices (además de la PK `pk_bluecoins_connections`):
+
+| Nombre | Columnas | Único | Filtro |
+|---|---|---|---|
+| `ix_bluecoins_connections_owner` | `workspace_id`, `owner_user_id` | sí |  |
 
 #### `integrations.bluecoins_links`
 

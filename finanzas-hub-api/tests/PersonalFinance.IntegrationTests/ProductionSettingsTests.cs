@@ -35,6 +35,7 @@ public class ProductionSettingsTests
     [InlineData("Frontend:BaseUrl", "", "Frontend:BaseUrl")]
     [InlineData("WhatsApp:ShowCodesWithoutAccount", "true", "WhatsApp:ShowCodesWithoutAccount")]
     [InlineData("WhatsApp:Enabled", "true", "WhatsApp:AccessToken")]
+    [InlineData("Bluecoins:GoogleServiceAccount", "e30=", "Bluecoins:GoogleServiceAccount")]
     public void Production_refuses_what_would_otherwise_fail_silently(string key, string value, string reported)
     {
         Assert.Contains(ProblemsWith((key, value)), problem => problem.StartsWith(reported, StringComparison.Ordinal));

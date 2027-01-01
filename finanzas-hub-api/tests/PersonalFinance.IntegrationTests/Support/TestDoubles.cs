@@ -66,6 +66,8 @@ internal sealed class FallbackWorkspaceAccess(FakeWorkspaceAccess declared, IWor
 
     public Task<WorkspaceMembershipInfo?> GetPersonalMembershipAsync(Guid userId, CancellationToken cancellationToken) =>
         real.GetPersonalMembershipAsync(userId, cancellationToken);
+
+    public Task<IReadOnlyList<WorkspaceMembershipInfo>> ListBooksAsync(CancellationToken cancellationToken) => real.ListBooksAsync(cancellationToken);
 }
 
 /// <summary>

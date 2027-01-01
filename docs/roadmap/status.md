@@ -2,7 +2,7 @@
 
 Tablero de avance. Se actualiza al empezar y al terminar cada fase. El alcance de cada una está en [phases.md](phases.md), junto con lo que se verificó al cerrarla; aquí solo va en qué punto está y qué quedó pendiente.
 
-Última actualización: 31-dic-2026.
+Última actualización: 1-ene-2027.
 
 | Fase | Contenido | Estado | Cerrada |
 |---|---|---|---|
@@ -108,7 +108,9 @@ Incluye: editar un movimiento programado, sin migración, y las frecuencias sema
 
 Fase 2 hecha el 1-ene-2027, en `develop` y sin desplegar: la sincronización con el ledger, subiendo la copia por la API ([integrations.md](../modules/integrations.md#bluecoins)). En local, 339 tests del backend en verde. Con las tres copias reales en una base desechable: la primera registra 1163 movimientos, la segunda añade uno y edita otro, la tercera anula los dos de prueba y repetir cualquiera no cambia nada. Tres transferencias con una mitad eliminada en Bluecoins quedan esperando a la persona.
 
-Siguen Google Drive con el Worker (fase 3) y la pantalla (fase 4). Para la fase 3: decidir si la sincronización genera avisos de presupuesto, y regenerar los tipos de la web con el contrato nuevo.
+Fases 3 y 4 hechas el 1-ene-2027, sin desplegar: la conexión con Google Drive, el job del Worker y la pantalla para activarlo ([integrations.md](../modules/integrations.md#google-drive-1-ene-2027)). En local, 343 tests del backend, 175 de la web y 35 E2E en verde.
+
+Pendiente: crear la cuenta de servicio y probar con el Drive real ([bluecoins-drive.md](../devops/bluecoins-drive.md)); los tests usan un Google simulado. Sigue sin comprobar que los ID se conserven al restaurar una copia.
 
 Qué probar a mano de todo lo de estos días: [manual-de-pruebas.md](../product/manual-de-pruebas.md).
 

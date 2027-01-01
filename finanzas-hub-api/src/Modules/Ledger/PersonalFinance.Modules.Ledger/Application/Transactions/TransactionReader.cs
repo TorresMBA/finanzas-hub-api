@@ -55,12 +55,14 @@ public sealed record OriginalPriceResponse(decimal Amount, string Currency, deci
 /// </param>
 /// <param name="IsEditable">True for an income, an expense or a transfer within one book, unless it is voided or another module registered it.</param>
 /// <param name="Transfer">Present exactly when the kind is Transfer.</param>
+/// <param name="IsFromBluecoins">It was brought from Bluecoins, which is where it is edited or deleted.</param>
 /// <param name="FundedByGoal">An expense paid with what was saved for a goal.</param>
 public sealed record TransactionResponse(
     Guid Id, OperationKind Kind, OperationStatus Status, DateOnly OccurredOn, string Description, string? Merchant, string? Note,
     decimal Amount, decimal SignedAmount, string Currency, Guid AccountId, string AccountName,
     TransactionCategoryResponse? Category, IReadOnlyList<string> Tags, bool IsEditable, DateTimeOffset CreatedAt, string? VoidReason,
-    TransferResponse? Transfer, bool FundedByGoal = false, ConversionResponse? Conversion = null, OriginalPriceResponse? OriginalPrice = null);
+    TransferResponse? Transfer, bool FundedByGoal = false, ConversionResponse? Conversion = null, OriginalPriceResponse? OriginalPrice = null,
+    bool IsFromBluecoins = false);
 
 /// <summary>Describes operations for the API: joins the names a person reads, each from the module that owns it.</summary>
 internal sealed class TransactionReader(ILedgerDb db, ICategoryLookup categories, ITagLookup tags, ExchangeRateBook rates, OtherBooks books)
@@ -123,7 +125,8 @@ internal sealed class TransactionReader(ILedgerDb db, ICategoryLookup categories
             category,
             operation.Tags.Where(tag => known.Tags.ContainsKey(tag.TagId)).Select(tag => known.Tags[tag.TagId]).Order(StringComparer.Ordinal).ToList(),
             operation.IsEditable,
-            operation.CreatedAt, operation.VoidReason, transfer, operation.FundedByGoalId != null, conversion, originalPrice);
+            operation.CreatedAt, operation.VoidReason, transfer, operation.FundedByGoalId != null, conversion, originalPrice,
+            LedgerSync.Owns(operation));
     }
 
     /// <summary>The two sides of a transfer, or of a transfer between books; null for anything else.</summary>

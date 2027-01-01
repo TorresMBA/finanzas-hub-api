@@ -55,13 +55,15 @@ internal static class BluecoinsSyncErrors
     public static readonly Error NotConfigured =
         Error.BusinessRule("bluecoins.not_configured", "Choose first which of your accounts each account of Bluecoins is.");
 
+    public const string TooManyRemovalsCode = "bluecoins.too_many_removals";
+
     public static Error TooManyRemovals(int removals) => Error.BusinessRule(
-        "bluecoins.too_many_removals", $"This copy would take away {removals} movements. Nothing was changed: look at them and confirm that number.");
+        TooManyRemovalsCode, $"This copy would take away {removals} movements. Nothing was changed: look at them and confirm that number.");
 }
 
 /// <summary>Reads what a plan needs and tells it. Everything is already limited to the current person and their book.</summary>
 internal sealed class BluecoinsReader(
-    IIntegrationsDb db, ImportReader imports, ILedgerSync ledger, ICategoryDirectory categories, BluecoinsLimits limits)
+    IIntegrationsDb db, ImportReader imports, ILedgerSync ledger, ICategoryDirectory categories, IBluecoinsBackups backups, BluecoinsLimits limits)
 {
     public const int MaxListed = 200;
 
@@ -72,6 +74,25 @@ internal sealed class BluecoinsReader(
     /// <summary>The accounts money can be registered in. One of a goal or an investment is moved only by it.</summary>
     public async Task<IReadOnlyList<LedgerAccountBalance>> AccountsAsync(CancellationToken cancellationToken) =>
         (await imports.AccountsAsync(cancellationToken)).Where(account => account.Type != LedgerAccountType.Investment).ToList();
+
+    /// <summary>What a copy would change. Before choosing anything every movement waits, which is what there is to see.</summary>
+    public async Task<Result<BluecoinsPreviewResponse>> PreviewAsync(byte[] copy, CancellationToken cancellationToken)
+    {
+        if (Owner is not (var workspaceId, var userId))
+        {
+            return ImportErrors.Unauthenticated;
+        }
+
+        var backup = backups.Read(copy);
+        if (backup.IsFailure)
+        {
+            return backup.Error;
+        }
+
+        var sync = await FindAsync(cancellationToken) ?? BluecoinsSync.Start(workspaceId, userId);
+        var links = await db.BluecoinsLinks.AsNoTracking().ToListAsync(cancellationToken);
+        return await DescribeAsync(backup.Value, sync, await PlanAsync(backup.Value, sync, links, cancellationToken), cancellationToken);
+    }
 
     public async Task<List<BluecoinsChange>> PlanAsync(BluecoinsBackup backup, BluecoinsSync sync, IReadOnlyList<BluecoinsLink> links, CancellationToken cancellationToken)
     {
@@ -107,7 +128,7 @@ internal sealed class BluecoinsReader(
             .ToList();
     }
 
-    public async Task<BluecoinsPreviewResponse> DescribeAsync(
+    private async Task<BluecoinsPreviewResponse> DescribeAsync(
         BluecoinsBackup backup, BluecoinsSync sync, IReadOnlyList<BluecoinsChange> changes, CancellationToken cancellationToken)
     {
         var accounts = await AccountsAsync(cancellationToken);

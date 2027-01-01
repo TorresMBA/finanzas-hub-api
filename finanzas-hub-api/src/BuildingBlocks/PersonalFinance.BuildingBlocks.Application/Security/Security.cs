@@ -77,4 +77,7 @@ public interface IWorkspaceAccess
 
     /// <summary>The personal workspace of a user, for acting as them outside a request to a workspace (a WhatsApp message). Null when they have none.</summary>
     Task<WorkspaceMembershipInfo?> GetPersonalMembershipAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Each person once per set of books they keep, for a background process that acts as each of them in turn.</summary>
+    Task<IReadOnlyList<WorkspaceMembershipInfo>> ListBooksAsync(CancellationToken cancellationToken);
 }

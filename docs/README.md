@@ -53,6 +53,7 @@ Cada carpeta de área tiene un `README.md` con el orden de lectura, y además: *
 | Configuración y variables de entorno | [devops/configuration.md](devops/configuration.md) |
 | Secretos (cadena de conexión, SMTP, WhatsApp, CI) | [devops/secrets.md](devops/secrets.md) |
 | Desplegar en Mercury o en otro servidor | [devops/deployment.md](devops/deployment.md) |
+| Conectar Bluecoins con Google Drive | [devops/bluecoins-drive.md](devops/bluecoins-drive.md) |
 | Salir a producción: lista previa y comprobaciones | [devops/go-live.md](devops/go-live.md) |
 | Pipelines | [devops/ci-cd.md](devops/ci-cd.md) |
 | Dar algo por terminado | [getting-started/definition-of-done.md](getting-started/definition-of-done.md) |
