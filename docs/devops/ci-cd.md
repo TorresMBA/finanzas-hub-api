@@ -64,6 +64,8 @@ Un problema nuevo se corrige. Lo que se ignora está en el Jenkinsfile, con su m
 | Web | `Web:InputWithoutLabelCheck` en `*.html` | `<app-field>` envuelve el control en su `<label>` mediante `<ng-content>`, que el análisis de HTML no ve |
 | Web | `Web:S6819` en `*.html` | La app usa roles ARIA (`status`, `group`, `img`), válidos, en lugar de `<output>` o `<fieldset>`, que traen estilos propios |
 
+El gate de la API cuenta también los avisos informativos del compilador (`CA…`, `ASP…`), en el código y en los tests. No salen en el log de Jenkins: para verlos, se compila con `-p:ErrorLog=<archivo>,version=2.1` y se comparan con los del último build aprobado.
+
 Un caso puntual que no merezca una regla se marca en SonarQube como *Accepted* o *False positive*, con un comentario.
 
 ## Reglas del pipeline

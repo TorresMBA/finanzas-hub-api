@@ -4,9 +4,17 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.3.2] - 2027-01-01
+
+Solo API y Worker; la web sigue en 1.3.0. No cambia nada para quien la usa. Lleva lo de la 1.2.0, la 1.3.0 y la 1.3.1, que no llegaron a desplegarse, incluida la migración `AddWeeklyAndSemiMonthlyRules`.
+
+### Corregido
+
+- El último aviso nuevo que frenaba el quality gate: `CA1861`, del compilador, en un test de los movimientos programados.
+
 ## [1.3.1] - 2026-12-31
 
-Solo API y Worker; la web sigue en 1.3.0. No cambia nada para quien la usa. Es la primera que se despliega con lo de la 1.2.0 y la 1.3.0, incluida la migración `AddWeeklyAndSemiMonthlyRules`.
+Solo API y Worker; la web sigue en 1.3.0. No cambia nada para quien la usa. No llegó a desplegarse: el quality gate también la frenó.
 
 ### Corregido
 
