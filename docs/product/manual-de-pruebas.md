@@ -65,7 +65,7 @@ Con tu exportación real, ten en cuenta:
 - Las transferencias con una cuenta oculta, o cuya otra mitad se eliminó, no entran.
 - Lo importado no se deshace de una vez: se anula movimiento por movimiento.
 
-### Sincronización automática (sin publicar)
+### Sincronización automática (1.4.0)
 
 Necesita la cuenta de servicio ya configurada en el servidor ([bluecoins-drive.md](../devops/bluecoins-drive.md)).
 
