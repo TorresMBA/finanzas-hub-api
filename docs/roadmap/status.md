@@ -86,7 +86,11 @@ Seis de las ocho mejoras de la 1.1 del [plan](plan-webapp.md) y las correcciones
 
 Editar un gasto compartido y «Tu círculo»: con ellos quedan completas las funciones del plan de la 1.1. Sin migraciones. Lo siguiente es la 1.3, movimientos programados.
 
-La web 1.2.0 está en dev. La API no: su build #34 no pasó el quality gate por un aviso nuevo (S2325, en `SharedGroup`), corregido en la 1.3.0. Hasta desplegar la API 1.3.0, «Editar» en un gasto compartido no funciona en dev.
+La web 1.2.0 está en dev. La API no: su build #34 no pasó el quality gate por un aviso nuevo (S2325, en `SharedGroup`), corregido en la 1.3.0. Hasta desplegar la API 1.3.1, «Editar» en un gasto compartido no funciona en dev.
+
+### 1.3.1 (31-dic-2026, API y Worker)
+
+El build #35 de la API 1.3.0 tampoco pasó el quality gate; la web 1.3.0 sí (build #34). Había tres métodos demasiado complejos (S3776), que la 1.3.1 divide sin cambiar lo que hacen. El analizador local no avisó porque esa regla no viene activa en él: hay que activar S3776 y S1192, y comparar todos los avisos con los del último build aprobado, no solo los de las líneas cambiadas.
 
 ### 1.3.0 (31-dic-2026, API, Worker y web)
 
