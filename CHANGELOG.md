@@ -4,6 +4,14 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.3.1] - 2026-12-31
+
+Solo API y Worker; la web sigue en 1.3.0. No cambia nada para quien la usa. Es la primera que se despliega con lo de la 1.2.0 y la 1.3.0, incluida la migración `AddWeeklyAndSemiMonthlyRules`.
+
+### Corregido
+
+- El quality gate de SonarQube frenó el despliegue de la 1.3.0. Se dividen los tres métodos demasiado complejos (S3776) que habían aparecido o empeorado: el lector del CSV de Bluecoins, los avisos al editar un gasto compartido y el detalle de un grupo.
+
 ## [1.3.0] - 2026-12-31
 
 API, Worker y web. Trae la migración `AddWeeklyAndSemiMonthlyRules`; sin claves de configuración nuevas. La API se despliega antes que la web. Incluye la 1.2.0, cuya API no llegó a desplegarse.

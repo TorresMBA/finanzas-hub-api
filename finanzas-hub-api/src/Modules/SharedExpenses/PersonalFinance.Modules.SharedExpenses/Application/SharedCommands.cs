@@ -465,40 +465,48 @@ internal sealed class EditSharedExpenseHandler(SharedGroupReader reader, ILedger
         SharedGroup group, Version before, Version after, MovementOutcome movement, Guid userId, IReadOnlyDictionary<Guid, string> names, CancellationToken cancellationToken)
     {
         var title = $"{SharedGroupReader.NameOf(names, userId)} cambió «{after.Description}»";
-        var payerChanged = before.PaidByUserId != after.PaidByUserId;
-        var total = SharedNotifier.Money(after.TotalAmount, group.Currency);
         foreach (var person in before.Parts.Keys.Union(after.Parts.Keys).Append(before.PaidByUserId).Append(after.PaidByUserId).Distinct().Where(person => person != userId))
         {
-            var part = after.Parts.GetValueOrDefault(person);
-            string? body = null;
-            if (person == after.PaidByUserId)
-            {
-                if (payerChanged || before.TotalAmount != after.TotalAmount || movement is MovementOutcome.Changed or MovementOutcome.LeftBehind)
-                {
-                    body = $"Figuras como quien lo pagó: {total} en «{group.Name}».{movement switch
-                    {
-                        MovementOutcome.Changed => " Lo habías registrado en una de tus cuentas: ese movimiento también cambió.",
-                        MovementOutcome.LeftBehind => " El movimiento que registraste en tu cuenta no se pudo cambiar: revísalo en Transacciones.",
-                        _ => string.Empty
-                    }}";
-                }
-            }
-            else if (payerChanged || part != before.Parts.GetValueOrDefault(person))
-            {
-                body = part > 0
-                    ? $"Lo pagó {SharedGroupReader.NameOf(names, after.PaidByUserId)}. Tu parte es {SharedNotifier.Money(part, group.Currency)} de {total} en «{group.Name}»."
-                    : $"Ya no tienes parte en ese gasto de «{group.Name}».";
-                if (person == before.PaidByUserId && movement == MovementOutcome.Voided)
-                {
-                    body += " Lo habías registrado en una de tus cuentas: ese movimiento se anuló.";
-                }
-            }
-
+            var body = person == after.PaidByUserId ? NewsForPayer(group, before, after, movement) : NewsForOther(group, before, after, movement, person, names);
             if (body is not null)
             {
                 await notifier.NotifyAsync(group, person, title, body, null, cancellationToken);
             }
         }
+    }
+
+    private static string? NewsForPayer(SharedGroup group, Version before, Version after, MovementOutcome movement)
+    {
+        var movementChanged = movement is MovementOutcome.Changed or MovementOutcome.LeftBehind;
+        if (before.PaidByUserId == after.PaidByUserId && before.TotalAmount == after.TotalAmount && !movementChanged)
+        {
+            return null;
+        }
+
+        var aboutMovement = movement switch
+        {
+            MovementOutcome.Changed => " Lo habías registrado en una de tus cuentas: ese movimiento también cambió.",
+            MovementOutcome.LeftBehind => " El movimiento que registraste en tu cuenta no se pudo cambiar: revísalo en Transacciones.",
+            _ => string.Empty
+        };
+        return $"Figuras como quien lo pagó: {SharedNotifier.Money(after.TotalAmount, group.Currency)} en «{group.Name}».{aboutMovement}";
+    }
+
+    private static string? NewsForOther(
+        SharedGroup group, Version before, Version after, MovementOutcome movement, Guid person, IReadOnlyDictionary<Guid, string> names)
+    {
+        var part = after.Parts.GetValueOrDefault(person);
+        if (before.PaidByUserId == after.PaidByUserId && part == before.Parts.GetValueOrDefault(person))
+        {
+            return null;
+        }
+
+        var aboutPart = part > 0
+            ? $"Lo pagó {SharedGroupReader.NameOf(names, after.PaidByUserId)}. Tu parte es {SharedNotifier.Money(part, group.Currency)} de {SharedNotifier.Money(after.TotalAmount, group.Currency)} en «{group.Name}»."
+            : $"Ya no tienes parte en ese gasto de «{group.Name}».";
+        return person == before.PaidByUserId && movement == MovementOutcome.Voided
+            ? aboutPart + " Lo habías registrado en una de tus cuentas: ese movimiento se anuló."
+            : aboutPart;
     }
 }
 
