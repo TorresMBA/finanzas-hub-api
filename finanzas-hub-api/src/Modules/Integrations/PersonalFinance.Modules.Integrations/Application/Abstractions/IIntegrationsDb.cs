@@ -11,4 +11,8 @@ public interface IIntegrationsDb
     DbSet<ImportRecord> ImportRecords { get; }
 
     DbSet<CategorizationRule> CategorizationRules { get; }
+
+    DbSet<BluecoinsSync> BluecoinsSyncs { get; }
+
+    DbSet<BluecoinsLink> BluecoinsLinks { get; }
 }

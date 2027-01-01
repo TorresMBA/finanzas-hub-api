@@ -46,6 +46,7 @@ dotnet user-secrets list --project src/PersonalFinance.Api     # muestra los val
 | `WhatsApp:GraphApiVersion` | `v21.0` | Worker | Versión de la Graph API |
 | `WhatsApp:OutboxDirectory` | `personal-hub-whatsapp` en la carpeta temporal | Worker | Dónde se escriben los mensajes cuando no hay token |
 | `WhatsApp:ShowCodesWithoutAccount` | `true` en Development | API | Muestra el código de verificación en pantalla. **Nunca `true` fuera de Development**: Production no arranca con ella |
+| `Bluecoins:MaxRemovals`, `Bluecoins:MaxRemovalPercent` | 20 y 5 | API | Cuántos movimientos, o qué porcentaje de los enlazados, puede quitar una copia de Bluecoins sin que la persona lo confirme |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4317` en `launchSettings` | API, Worker | Destino de la telemetría; sin ella no se exporta nada |
 | `Logging:LogLevel:*` | `Information`; EF Core, Npgsql y ASP.NET Core en `Warning` | API, Worker | Verbosidad de los logs |
 | Formato de los logs | Texto en Development; JSON de una línea fuera | API, Worker | `AddJsonConsole` con los scopes (correlación, usuario, espacio) en `ObservabilityExtensions` |

@@ -108,7 +108,7 @@ public class ImportsTests(ApiFixture api)
             New Account,2026-09-01 08:00,,Efectivo,200.00,PEN,1,,(New Account),Efectivo,,,
             Expense,2026-10-01 13:20,,"Almuerzo, con equipo",-42.50,PEN,1,Salidas,Menú del día,Efectivo,,trabajo,
             Income,2026-10-02 09:00,,Sueldo octubre,3500.00,PEN,1,Ingresos,Sueldo,bcp,,,
-            Transfer,2026-10-03 10:00,,Retiro cajero,-300.00,PEN,1,(Transfer),(Transfer),BCP,,,
+            Transfer,2026-10-03 10:00,,Retiro cajero,-300.00,PEN,1,(Transfer),(Transfer),BCP,,efectivo,
             Transfer,2026-10-03 10:00,,Retiro cajero,300.00,PEN,1,(Transfer),(Transfer),Efectivo,,,
             """;
 
@@ -135,7 +135,7 @@ public class ImportsTests(ApiFixture api)
             .Single(account => account.GetProperty("name").GetString() == "Efectivo");
         Assert.Equal(("cash", 200m - 42.50m + 300m, 1000m + 3500m - 300m), (cash.GetProperty("type").GetString(), cash.Money("balance"), await brian.BalanceAsync(bcp)));
 
-        // A transfer is neither an income nor an expense, and the lunch carries its new category and its label.
+        // A transfer is neither an income nor an expense, its label is left out because here it has none, and the lunch carries its new category and its label.
         var transactions = await brian.TransactionsAsync();
         Assert.Equal((3500m, 42.50m), (transactions.GetProperty("baseTotals").Money("income"), transactions.GetProperty("baseTotals").Money("expense")));
         var lunch = transactions.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("description").GetString() == "Almuerzo, con equipo");

@@ -42,6 +42,17 @@ public sealed record ParsedRow(
 
 public sealed record ParsedFile(ImportFormat Format, IReadOnlyList<ParsedRow> Rows);
 
+public static class ImportLabels
+{
+    /// <summary>The labels of another application as names a tag can have here, as many as a movement takes.</summary>
+    public static List<string> Clean(IEnumerable<string> labels) => labels
+        .Select(label => new string(label.Trim().Replace(' ', '-').Where(character => char.IsLetterOrDigit(character) || character is '-' or '_').ToArray()))
+        .Where(label => label.Length is > 0 and <= 40)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Take(10)
+        .ToList();
+}
+
 /// <summary>
 /// Reads a file of movements. It recognises by itself an OFX statement, the export of Bluecoins and a table from
 /// a bank. A line it cannot make sense of stays in the result with its reason, so the person sees what was left out.

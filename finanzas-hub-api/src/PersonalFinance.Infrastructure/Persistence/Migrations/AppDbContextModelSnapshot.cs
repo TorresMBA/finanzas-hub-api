@@ -733,6 +733,108 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PersonalFinance.Modules.Integrations.Domain.BluecoinsLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long?>("CounterExternalId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("counter_external_id");
+
+                    b.Property<long>("ExternalId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("fingerprint")
+                        .IsFixedLength();
+
+                    b.Property<bool>("IsVoided")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_voided");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("MissingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("missing_since");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_id");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bluecoins_links");
+
+                    b.HasIndex("OperationId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bluecoins_links_operation_id");
+
+                    b.HasIndex("WorkspaceId", "OwnerUserId", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bluecoins_links_owner_external_id");
+
+                    b.ToTable("bluecoins_links", "integrations", t =>
+                        {
+                            t.HasCheckConstraint("ck_bluecoins_links_kind", "kind IN ('Income', 'Expense', 'Transfer', 'OpeningBalance')");
+                        });
+                });
+
+            modelBuilder.Entity("PersonalFinance.Modules.Integrations.Domain.BluecoinsSync", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CopiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("copied_at");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<DateTimeOffset?>("SyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("synced_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bluecoins_syncs");
+
+                    b.HasIndex("WorkspaceId", "OwnerUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bluecoins_syncs_owner");
+
+                    b.ToTable("bluecoins_syncs", "integrations");
+                });
+
             modelBuilder.Entity("PersonalFinance.Modules.Integrations.Domain.CategorizationRule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2278,6 +2380,85 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_user_preferences_users_user_id");
+                });
+
+            modelBuilder.Entity("PersonalFinance.Modules.Integrations.Domain.BluecoinsSync", b =>
+                {
+                    b.OwnsMany("PersonalFinance.Modules.Integrations.Domain.BluecoinsAccountMap", "Accounts", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("AccountId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("account_id");
+
+                            b1.Property<long>("ExternalId")
+                                .HasColumnType("bigint")
+                                .HasColumnName("external_id");
+
+                            b1.Property<Guid>("SyncId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("sync_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_bluecoins_accounts");
+
+                            b1.HasIndex("SyncId", "AccountId")
+                                .IsUnique()
+                                .HasDatabaseName("ix_bluecoins_accounts_sync_id_account_id");
+
+                            b1.HasIndex("SyncId", "ExternalId")
+                                .IsUnique()
+                                .HasDatabaseName("ix_bluecoins_accounts_sync_id_external_id");
+
+                            b1.ToTable("bluecoins_accounts", "integrations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("SyncId")
+                                .HasConstraintName("fk_bluecoins_accounts_bluecoins_syncs_sync_id");
+                        });
+
+                    b.OwnsMany("PersonalFinance.Modules.Integrations.Domain.BluecoinsCategoryMap", "Categories", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("CategoryId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("category_id");
+
+                            b1.Property<long>("ExternalId")
+                                .HasColumnType("bigint")
+                                .HasColumnName("external_id");
+
+                            b1.Property<bool>("IsIncome")
+                                .HasColumnType("boolean")
+                                .HasColumnName("is_income");
+
+                            b1.Property<Guid>("SyncId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("sync_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_bluecoins_categories");
+
+                            b1.HasIndex("SyncId", "ExternalId", "IsIncome")
+                                .IsUnique()
+                                .HasDatabaseName("ix_bluecoins_categories_sync_id_external_id_is_income");
+
+                            b1.ToTable("bluecoins_categories", "integrations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("SyncId")
+                                .HasConstraintName("fk_bluecoins_categories_bluecoins_syncs_sync_id");
+                        });
+
+                    b.Navigation("Accounts");
+
+                    b.Navigation("Categories");
                 });
 
             modelBuilder.Entity("PersonalFinance.Modules.Integrations.Domain.ImportRecord", b =>

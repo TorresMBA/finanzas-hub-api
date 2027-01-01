@@ -86,11 +86,11 @@ Seis de las ocho mejoras de la 1.1 del [plan](plan-webapp.md) y las correcciones
 
 Editar un gasto compartido y «Tu círculo»: con ellos quedan completas las funciones del plan de la 1.1. Sin migraciones. Lo siguiente es la 1.3, movimientos programados.
 
-La web 1.2.0 está en dev. La API no: su build #34 no pasó el quality gate por un aviso nuevo (S2325, en `SharedGroup`), corregido en la 1.3.0. Hasta desplegar la API 1.3.2, «Editar» en un gasto compartido no funciona en dev.
+La web 1.2.0 está en dev. La API no: su build #34 no pasó el quality gate por un aviso nuevo (S2325, en `SharedGroup`), corregido en la 1.3.0. Se desplegó con la 1.3.2.
 
 ### 1.3.2 (1-ene-2027, API y Worker)
 
-El build #37 de la 1.3.1 tampoco pasó. Quedaba un aviso nuevo, `CA1861`, en un test. Es informativo: no sale en el log de Jenkins, pero SonarQube importa los avisos del compilador y los cuenta como problemas nuevos ([ci-cd.md](../devops/ci-cd.md#quality-gate-y-excepciones-de-sonarqube)).
+El build #37 de la 1.3.1 tampoco pasó. Quedaba un aviso nuevo, `CA1861`, en un test. Es informativo: no sale en el log de Jenkins, pero SonarQube importa los avisos del compilador y los cuenta como problemas nuevos ([ci-cd.md](../devops/ci-cd.md#quality-gate-y-excepciones-de-sonarqube)). La 1.3.2 pasó el gate (build #38) y está en dev y en prod, con la web 1.3.0, desde el 1-ene-2027.
 
 ### 1.3.1 (31-dic-2026, API y Worker)
 
@@ -98,13 +98,17 @@ El build #35 de la API 1.3.0 tampoco pasó el quality gate; la web 1.3.0 sí (bu
 
 ### 1.3.0 (31-dic-2026, API, Worker y web)
 
-Tres de los cinco puntos de la 1.3 y la primera fase de Bluecoins. En local: 335 tests del backend, 170 de la web y 35 E2E en verde. Falta desplegarla y probarla en dev con el [manual](../product/manual-de-pruebas.md).
+Tres de los cinco puntos de la 1.3 y la primera fase de Bluecoins. En local: 335 tests del backend, 170 de la web y 35 E2E en verde. Se desplegó con la 1.3.2.
 
 Incluye: editar un movimiento programado, sin migración, y las frecuencias semanal y quincenal, con `AddWeeklyAndSemiMonthlyRules`. También las fechas de metas y depósitos en el Calendario, sin migración. Las transferencias programadas y el aporte automático a una meta esperan a decidir cómo conviven con la sincronización de Bluecoins.
 
 ### Sincronización con Bluecoins
 
-[ADR-025](../adr/ADR-025-sincronizar-bluecoins.md). Fase 1 hecha el 31-dic-2026: el lector de la copia y la importación del CSV en español, comprobados con archivos reales. Siguen la sincronización con el ledger, Google Drive y la pantalla. Con dos copias distintas se comprobó que el ID de un movimiento se conserva al editarlo. Antes de la fase 2 falta verlo al eliminarlo y al restaurar una copia.
+[ADR-025](../adr/ADR-025-sincronizar-bluecoins.md). Fase 1 hecha el 31-dic-2026: el lector de la copia y la importación del CSV en español, comprobados con archivos reales. Con dos copias distintas se comprobó que el ID de un movimiento se conserva al editarlo, y con una tercera, al eliminarlo. Falta verlo al restaurar una copia.
+
+Fase 2 hecha el 1-ene-2027, en `develop` y sin desplegar: la sincronización con el ledger, subiendo la copia por la API ([integrations.md](../modules/integrations.md#bluecoins)). En local, 339 tests del backend en verde. Con las tres copias reales en una base desechable: la primera registra 1163 movimientos, la segunda añade uno y edita otro, la tercera anula los dos de prueba y repetir cualquiera no cambia nada. Tres transferencias con una mitad eliminada en Bluecoins quedan esperando a la persona.
+
+Siguen Google Drive con el Worker (fase 3) y la pantalla (fase 4). Para la fase 3: decidir si la sincronización genera avisos de presupuesto, y regenerar los tipos de la web con el contrato nuevo.
 
 Qué probar a mano de todo lo de estos días: [manual-de-pruebas.md](../product/manual-de-pruebas.md).
 

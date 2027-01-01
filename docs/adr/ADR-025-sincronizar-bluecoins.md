@@ -47,5 +47,6 @@ Bluecoins no tiene API. Guarda una copia de su base en Google Drive (`.fydb`), q
 - La imagen de despliegue lleva la biblioteca nativa de SQLite, que instala el paquete.
 - Las copias, los CSV y los datos reales nunca van al repositorio, que es público. Los tests crean su base con datos inventados.
 - **Comprobado (31-dic-2026)** con dos copias del mismo celular: al editar el monto de un movimiento se conserva su `transactionsTableID`, y uno nuevo no altera los demás.
-- **Sin comprobar todavía:** que un movimiento eliminado conserve su fila entre dos copias (las copias reales ya traen filas marcadas como eliminadas), y que los ID se conserven al restaurar una copia. La sincronización depende de ello.
+- **Comprobado (1-ene-2027)** con una tercera copia: un movimiento eliminado conserva su fila y su ID, y pasa a estado 5.
+- **Sin comprobar todavía:** que los ID se conserven al restaurar una copia en el celular. Si no fuera así, los movimientos aparecerían como desaparecidos y nuevos a la vez, y el freno de la sincronización la detendría antes de escribir.
 - **Qué archivo se lee:** `QuickSync/bluecoins.fydb`, el único que cambió entre las dos copias; el que lleva la fecha en el nombre es una copia fija. Bluecoins parece borrarlo y crearlo de nuevo en cada sincronización, así que se busca por carpeta y nombre, no por su ID de Drive. Que cambió se sabe por su contenido: `tracker_file` tenía el mismo contador en las dos.

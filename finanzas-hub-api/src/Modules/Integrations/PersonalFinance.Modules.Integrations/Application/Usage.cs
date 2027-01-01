@@ -15,6 +15,11 @@ internal sealed class IntegrationsUsage(IIntegrationsDb db) : IAccountUsage, ICa
             .Where(account => account.AccountId != null && accountIds.Contains(account.AccountId.Value))
             .Select(account => account.AccountId!.Value)
             .Distinct()
+            .ToListAsync(cancellationToken))
+        .Concat(await db.BluecoinsSyncs.AsNoTracking()
+            .SelectMany(sync => sync.Accounts)
+            .Where(account => accountIds.Contains(account.AccountId))
+            .Select(account => account.AccountId)
             .ToListAsync(cancellationToken)).ToHashSet();
 
     public async Task<IReadOnlySet<Guid>> CategoriesUsedAmongAsync(IReadOnlyCollection<Guid> categoryIds, CancellationToken cancellationToken)
@@ -34,12 +39,18 @@ internal sealed class IntegrationsUsage(IIntegrationsDb db) : IAccountUsage, ICa
             .Select(category => category.CategoryId!.Value)
             .Distinct()
             .ToListAsync(cancellationToken));
+        used.UnionWith(await db.BluecoinsSyncs.AsNoTracking()
+            .SelectMany(sync => sync.Categories)
+            .Where(category => categoryIds.Contains(category.CategoryId))
+            .Select(category => category.CategoryId)
+            .ToListAsync(cancellationToken));
         return used;
     }
 
     public async Task<bool> HasDataAsync(Guid workspaceId, CancellationToken cancellationToken) =>
         await db.ImportSessions.IgnoreQueryFilters().AnyAsync(session => session.WorkspaceId == workspaceId, cancellationToken)
-        || await db.CategorizationRules.IgnoreQueryFilters().AnyAsync(rule => rule.WorkspaceId == workspaceId, cancellationToken);
+        || await db.CategorizationRules.IgnoreQueryFilters().AnyAsync(rule => rule.WorkspaceId == workspaceId, cancellationToken)
+        || await db.BluecoinsSyncs.IgnoreQueryFilters().AnyAsync(sync => sync.WorkspaceId == workspaceId, cancellationToken);
 
     public Task RemoveLeftoversAsync(Guid workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
 }

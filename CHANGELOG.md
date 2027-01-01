@@ -4,6 +4,18 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+API y Worker. Trae la migración `AddBluecoinsSync`, que solo crea tablas.
+
+### Añadido
+
+- Sincronización de una copia de Bluecoins con el ledger, por la API: `POST W/bluecoins/preview`, `PUT W/bluecoins/mappings` y `POST W/bluecoins/sync`. Registra, edita, anula y restaura sin duplicar; lo dudoso espera a la persona. Todavía sin pantalla ni Google Drive ([integrations.md](docs/modules/integrations.md#bluecoins)).
+- Claves opcionales `Bluecoins:MaxRemovals` (20) y `Bluecoins:MaxRemovalPercent` (5): cuántos movimientos puede quitar una copia sin confirmarlo.
+
+### Corregido
+
+- Una transferencia con etiqueta en el CSV de Bluecoins hacía rechazar la importación entera. Ahora entra sin la etiqueta.
+- Crear lo mismo dos veces en el mismo instante responde 409 en lugar de un error 500.
+
 ## [1.3.2] - 2027-01-01
 
 Solo API y Worker; la web sigue en 1.3.0. No cambia nada para quien la usa. Lleva lo de la 1.2.0, la 1.3.0 y la 1.3.1, que no llegaron a desplegarse, incluida la migración `AddWeeklyAndSemiMonthlyRules`.
