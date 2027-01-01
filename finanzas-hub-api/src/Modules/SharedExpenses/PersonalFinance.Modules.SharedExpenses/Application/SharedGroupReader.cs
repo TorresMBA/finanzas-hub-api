@@ -172,27 +172,38 @@ internal sealed class SharedGroupReader(ISharedExpensesDb db, IWorkspaceDirector
             debts.ToList(),
             group.Expenses.Where(expense => expense.PaidByUserId == me || expense.CreatedByUserId == me || expense.ShareOf(me) is not null)
                 .OrderByDescending(expense => expense.OccurredOn).ThenByDescending(expense => expense.CreatedAt).Take(LatestExpenses)
-                .Select(expense => new SharedExpenseResponse(
-                    expense.Id, expense.Description, expense.TotalAmount, expense.PaidByUserId, NameOf(names, expense.PaidByUserId), expense.OccurredOn,
-                    expense.SplitType, expense.Status, expense.ShareOf(me)?.Amount ?? 0m,
-                    expense.IsCancelled || expense.PaidByUserId == me ? 0m : expense.ShareOf(me)?.Pending ?? 0m,
-                    expense.Shares.Select(share => new SharedShareResponse(share.UserId, NameOf(names, share.UserId), share.Amount, share.PaidAmount)).ToList(),
-                    !expense.IsCancelled && (expense.CreatedByUserId == me || expense.PaidByUserId == me),
-                    !expense.IsCancelled && expense.PaidByUserId == me && expense.PayerOperationId is null, expense.CreatedAt,
-                    group.CanEditExpense(me, expense) && names.ContainsKey(expense.PaidByUserId) && expense.Shares.All(share => names.ContainsKey(share.UserId))))
+                .Select(expense => Describe(group, expense, me, names))
                 .ToList(),
             group.Settlements.Where(settlement => settlement.FromUserId == me || settlement.ToUserId == me)
                 .OrderByDescending(settlement => settlement.OccurredOn).ThenByDescending(settlement => settlement.CreatedAt).Take(LatestSettlements)
-                .Select(settlement => new SharedSettlementResponse(
-                    settlement.Id, settlement.FromUserId, NameOf(names, settlement.FromUserId), settlement.ToUserId, NameOf(names, settlement.ToUserId),
-                    settlement.Amount, settlement.OccurredOn, settlement.IsVoided,
-                    settlement.RecordedByUserId == me && names.ContainsKey(settlement.FromUserId) && names.ContainsKey(settlement.ToUserId)
-                    && SharedGroup.CanStillVoid(settlement, now) && group.VoidsLeft(me, now) > 0,
-                    !settlement.IsVoided
-                    && ((settlement.FromUserId == me && settlement.FromOperationId is null) || (settlement.ToUserId == me && settlement.ToOperationId is null)),
-                    settlement.CreatedAt))
+                .Select(settlement => Describe(group, settlement, me, names, now))
                 .ToList(),
             group.VoidsLeft(me, now), group.CanDelete(me).IsSuccess);
+    }
+
+    private static SharedExpenseResponse Describe(SharedGroup group, SharedExpense expense, Guid me, IReadOnlyDictionary<Guid, string> names)
+    {
+        var paidByMe = expense.PaidByUserId == me;
+        var mine = expense.ShareOf(me);
+        var everyoneIsHere = names.ContainsKey(expense.PaidByUserId) && expense.Shares.All(share => names.ContainsKey(share.UserId));
+        return new SharedExpenseResponse(
+            expense.Id, expense.Description, expense.TotalAmount, expense.PaidByUserId, NameOf(names, expense.PaidByUserId), expense.OccurredOn,
+            expense.SplitType, expense.Status, mine?.Amount ?? 0m, expense.IsCancelled || paidByMe ? 0m : mine?.Pending ?? 0m,
+            expense.Shares.Select(share => new SharedShareResponse(share.UserId, NameOf(names, share.UserId), share.Amount, share.PaidAmount)).ToList(),
+            CanCancel: !expense.IsCancelled && (expense.CreatedByUserId == me || paidByMe),
+            CanLinkAccount: !expense.IsCancelled && paidByMe && expense.PayerOperationId is null,
+            expense.CreatedAt, CanEdit: everyoneIsHere && group.CanEditExpense(me, expense));
+    }
+
+    private static SharedSettlementResponse Describe(SharedGroup group, Settlement settlement, Guid me, IReadOnlyDictionary<Guid, string> names, DateTimeOffset now)
+    {
+        var bothAreHere = names.ContainsKey(settlement.FromUserId) && names.ContainsKey(settlement.ToUserId);
+        var missesMyAccount = (settlement.FromUserId == me && settlement.FromOperationId is null) || (settlement.ToUserId == me && settlement.ToOperationId is null);
+        return new SharedSettlementResponse(
+            settlement.Id, settlement.FromUserId, NameOf(names, settlement.FromUserId), settlement.ToUserId, NameOf(names, settlement.ToUserId),
+            settlement.Amount, settlement.OccurredOn, settlement.IsVoided,
+            CanVoid: settlement.RecordedByUserId == me && bothAreHere && SharedGroup.CanStillVoid(settlement, now) && group.VoidsLeft(me, now) > 0,
+            CanLinkAccount: !settlement.IsVoided && missesMyAccount, settlement.CreatedAt);
     }
 }
 
