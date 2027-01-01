@@ -165,7 +165,7 @@ public class SchedulingTests(ApiFixture api)
 
         var items = (await CalendarAsync(brian, month, month.AddDays(27))).GetProperty("items").EnumerateArray().ToLookup(
             item => item.GetProperty("description").GetString(), item => item.GetProperty("date").GetString());
-        Assert.Equal(new[] { 0, 7, 14, 21 }.Select(days => month.AddDays(days).ToString("yyyy-MM-dd")), items["Mercado"]);
+        Assert.Equal(Enumerable.Range(0, 4).Select(week => month.AddDays(7 * week).ToString("yyyy-MM-dd")), items["Mercado"]);
         Assert.Contains(month.AddDays(14).ToString("yyyy-MM-dd"), items["Quincena"]);
         var last = month.AddMonths(1).AddDays(-1);
         Assert.NotNull(Item(await CalendarAsync(brian, last, last), "Quincena"));

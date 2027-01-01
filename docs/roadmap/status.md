@@ -86,7 +86,11 @@ Seis de las ocho mejoras de la 1.1 del [plan](plan-webapp.md) y las correcciones
 
 Editar un gasto compartido y «Tu círculo»: con ellos quedan completas las funciones del plan de la 1.1. Sin migraciones. Lo siguiente es la 1.3, movimientos programados.
 
-La web 1.2.0 está en dev. La API no: su build #34 no pasó el quality gate por un aviso nuevo (S2325, en `SharedGroup`), corregido en la 1.3.0. Hasta desplegar la API 1.3.1, «Editar» en un gasto compartido no funciona en dev.
+La web 1.2.0 está en dev. La API no: su build #34 no pasó el quality gate por un aviso nuevo (S2325, en `SharedGroup`), corregido en la 1.3.0. Hasta desplegar la API 1.3.2, «Editar» en un gasto compartido no funciona en dev.
+
+### 1.3.2 (1-ene-2027, API y Worker)
+
+El build #37 de la 1.3.1 tampoco pasó. Quedaba un aviso nuevo, `CA1861`, en un test. Es informativo: no sale en el log de Jenkins, pero SonarQube importa los avisos del compilador y los cuenta como problemas nuevos ([ci-cd.md](../devops/ci-cd.md#quality-gate-y-excepciones-de-sonarqube)).
 
 ### 1.3.1 (31-dic-2026, API y Worker)
 
