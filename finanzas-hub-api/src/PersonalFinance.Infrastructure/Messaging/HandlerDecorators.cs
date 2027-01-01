@@ -124,6 +124,12 @@ internal sealed class TransactionCommandHandlerDecorator<TCommand, TResponse>(
             await RollbackAsync(transaction);
             return Error.Conflict("idempotency.in_progress", "A request with the same Idempotency-Key is being processed. Retry to get its result.");
         }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Two requests created the same thing at once, and a unique index let only one of them.
+            await RollbackAsync(transaction);
+            return Error.Conflict("concurrency_conflict", "The resource was changed by someone else. Reload it and try again.");
+        }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
         {
             // Something was deleted while this command pointed at it, or the other way round (ADR-024).

@@ -67,9 +67,9 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 
 <!-- generated:start -->
 
-> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20261231065410_AddWeeklyAndSemiMonthlyRules`.
+> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270101075301_AddBluecoinsSync`.
 
-**47 tablas** en 12 esquemas, **56 índices** secundarios, **27 claves foráneas** y **54 restricciones CHECK**.
+**51 tablas** en 12 esquemas, **62 índices** secundarios, **29 claves foráneas** y **55 restricciones CHECK**.
 
 ### Tablas por esquema
 
@@ -84,7 +84,7 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 | `scheduling` | [`recurring_rules`](#schedulingrecurring_rules), [`occurrences`](#schedulingoccurrences) |
 | `goals` | [`goals`](#goalsgoals), [`goal_contributions`](#goalsgoal_contributions), [`goal_participants`](#goalsgoal_participants) |
 | `shared_expenses` | [`shared_groups`](#shared_expensesshared_groups), [`group_members`](#shared_expensesgroup_members), [`settlements`](#shared_expensessettlements), [`settlement_allocations`](#shared_expensessettlement_allocations), [`shared_expenses`](#shared_expensesshared_expenses), [`expense_shares`](#shared_expensesexpense_shares) |
-| `integrations` | [`categorization_rules`](#integrationscategorization_rules), [`import_records`](#integrationsimport_records), [`import_sessions`](#integrationsimport_sessions), [`import_accounts`](#integrationsimport_accounts), [`import_categories`](#integrationsimport_categories) |
+| `integrations` | [`bluecoins_links`](#integrationsbluecoins_links), [`bluecoins_syncs`](#integrationsbluecoins_syncs), [`categorization_rules`](#integrationscategorization_rules), [`import_records`](#integrationsimport_records), [`import_sessions`](#integrationsimport_sessions), [`bluecoins_accounts`](#integrationsbluecoins_accounts), [`bluecoins_categories`](#integrationsbluecoins_categories), [`import_accounts`](#integrationsimport_accounts), [`import_categories`](#integrationsimport_categories) |
 | `investments` | [`holdings`](#investmentsholdings), [`holding_movements`](#investmentsholding_movements), [`holding_valuations`](#investmentsholding_valuations) |
 | `platform` | [`data_protection_keys`](#platformdata_protection_keys), [`audit_log`](#platformaudit_log), [`idempotency_keys`](#platformidempotency_keys), [`outgoing_emails`](#platformoutgoing_emails) |
 
@@ -100,6 +100,7 @@ erDiagram
     categories__categories ||..o{ budgets__budgets : "category_id"
     categories__categories |o--o{ categories__categories : "parent_id"
     identity__users ||--o| identity__user_preferences : "user_id"
+    ledger__operations ||..o{ integrations__bluecoins_links : "operation_id"
     categories__categories ||..o{ integrations__categorization_rules : "category_id"
     integrations__import_sessions ||--o{ integrations__import_records : "session_id"
     categories__categories |o..o{ integrations__import_records : "category_id"
@@ -121,6 +122,10 @@ erDiagram
     ledger__operations ||..o{ goals__goal_contributions : "ledger_operation_id"
     goals__goals ||--o{ goals__goal_participants : "goal_id"
     ledger__accounts |o..o{ goals__goal_participants : "fund_account_id"
+    integrations__bluecoins_syncs ||--o{ integrations__bluecoins_accounts : "sync_id"
+    ledger__accounts ||..o{ integrations__bluecoins_accounts : "account_id"
+    integrations__bluecoins_syncs ||--o{ integrations__bluecoins_categories : "sync_id"
+    categories__categories ||..o{ integrations__bluecoins_categories : "category_id"
     integrations__import_sessions ||--o{ integrations__import_accounts : "session_id"
     ledger__accounts |o..o{ integrations__import_accounts : "account_id"
     integrations__import_sessions ||--o{ integrations__import_categories : "session_id"
@@ -1563,6 +1568,26 @@ What one person owes of an expense, and how much of it they already repaid to wh
 
 ```mermaid
 erDiagram
+    integrations__bluecoins_links {
+        uuid id PK
+        bigint counter_external_id
+        bigint external_id
+        char fingerprint
+        boolean is_voided
+        varchar kind
+        timestamptz missing_since
+        uuid operation_id "ref"
+        uuid owner_user_id "ref"
+        uuid workspace_id "ref"
+    }
+    integrations__bluecoins_syncs {
+        uuid id PK
+        timestamptz copied_at
+        uuid owner_user_id "ref"
+        timestamptz synced_at
+        xid xmin
+        uuid workspace_id "ref"
+    }
     integrations__categorization_rules {
         uuid id PK
         uuid category_id "ref"
@@ -1612,6 +1637,19 @@ erDiagram
         xid xmin
         uuid workspace_id "ref"
     }
+    integrations__bluecoins_accounts {
+        uuid id PK
+        uuid account_id "ref"
+        bigint external_id
+        uuid sync_id FK
+    }
+    integrations__bluecoins_categories {
+        uuid id PK
+        uuid category_id "ref"
+        bigint external_id
+        boolean is_income
+        uuid sync_id FK
+    }
     integrations__import_accounts {
         uuid id PK
         uuid account_id "ref"
@@ -1629,15 +1667,67 @@ erDiagram
         varchar source_group
         varchar source_name
     }
+    ledger__operations ||..o{ integrations__bluecoins_links : "operation_id"
     categories__categories ||..o{ integrations__categorization_rules : "category_id"
     integrations__import_sessions ||--o{ integrations__import_records : "session_id"
     categories__categories |o..o{ integrations__import_records : "category_id"
     ledger__operations |o..o{ integrations__import_records : "operation_id"
+    integrations__bluecoins_syncs ||--o{ integrations__bluecoins_accounts : "sync_id"
+    ledger__accounts ||..o{ integrations__bluecoins_accounts : "account_id"
+    integrations__bluecoins_syncs ||--o{ integrations__bluecoins_categories : "sync_id"
+    categories__categories ||..o{ integrations__bluecoins_categories : "category_id"
     integrations__import_sessions ||--o{ integrations__import_accounts : "session_id"
     ledger__accounts |o..o{ integrations__import_accounts : "account_id"
     integrations__import_sessions ||--o{ integrations__import_categories : "session_id"
     categories__categories |o..o{ integrations__import_categories : "category_id"
 ```
+
+#### `integrations.bluecoins_links`
+
+A movement of Bluecoins and the operation of the ledger it is. Its id is what the operation has as its source.
+
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| `id` | uuid | no | PK |
+| `counter_external_id` | bigint | sí |  |
+| `external_id` | bigint | no |  |
+| `fingerprint` | character(64) | no |  |
+| `is_voided` | boolean | no |  |
+| `kind` | character varying(16) | no |  |
+| `missing_since` | timestamp with time zone | sí |  |
+| `operation_id` | uuid | no | ref. → `ledger.operations` (sin FK) |
+| `owner_user_id` | uuid | no | ref. → `identity.users` (sin FK) |
+| `workspace_id` | uuid | no | ref. → `workspaces.workspaces` (sin FK) |
+
+Índices (además de la PK `pk_bluecoins_links`):
+
+| Nombre | Columnas | Único | Filtro |
+|---|---|---|---|
+| `ix_bluecoins_links_operation_id` | `operation_id` | sí |  |
+| `ix_bluecoins_links_owner_external_id` | `workspace_id`, `owner_user_id`, `external_id` | sí |  |
+
+| Restricción CHECK | Condición |
+|---|---|
+| `ck_bluecoins_links_kind` | `kind IN ('Income', 'Expense', 'Transfer', 'OpeningBalance')` |
+
+#### `integrations.bluecoins_syncs`
+
+The Bluecoins of a person next to their books: which account and which category of theirs each one of Bluecoins is, and up to which copy it was brought. There is one per person and book, and its row is what two synchronisations at once take turns on.
+
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| `id` | uuid | no | PK |
+| `copied_at` | timestamp with time zone | sí |  |
+| `owner_user_id` | uuid | no | ref. → `identity.users` (sin FK) |
+| `synced_at` | timestamp with time zone | sí |  |
+| `xmin` | xid | no | concurrencia optimista |
+| `workspace_id` | uuid | no | ref. → `workspaces.workspaces` (sin FK) |
+
+Índices (además de la PK `pk_bluecoins_syncs`):
+
+| Nombre | Columnas | Único | Filtro |
+|---|---|---|---|
+| `ix_bluecoins_syncs_owner` | `workspace_id`, `owner_user_id` | sí |  |
 
 #### `integrations.categorization_rules`
 
@@ -1733,6 +1823,46 @@ A file of movements a person uploaded, from the moment it is read until its move
 |---|---|
 | `ck_import_sessions_format` | `format IN ('Csv', 'Bluecoins', 'Ofx', 'Xlsx')` |
 | `ck_import_sessions_status` | `status IN ('Review', 'Committed')` |
+
+#### `integrations.bluecoins_accounts`
+
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| `id` | uuid | no | PK |
+| `account_id` | uuid | no | ref. → `ledger.accounts` (sin FK) |
+| `external_id` | bigint | no |  |
+| `sync_id` | uuid | no | FK → `integrations.bluecoins_syncs` |
+
+Índices (además de la PK `pk_bluecoins_accounts`):
+
+| Nombre | Columnas | Único | Filtro |
+|---|---|---|---|
+| `ix_bluecoins_accounts_sync_id_account_id` | `sync_id`, `account_id` | sí |  |
+| `ix_bluecoins_accounts_sync_id_external_id` | `sync_id`, `external_id` | sí |  |
+
+| Clave foránea | Columnas | Referencia | ON DELETE |
+|---|---|---|---|
+| `fk_bluecoins_accounts_bluecoins_syncs_sync_id` | `sync_id` | `integrations.bluecoins_syncs` | CASCADE |
+
+#### `integrations.bluecoins_categories`
+
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| `id` | uuid | no | PK |
+| `category_id` | uuid | no | ref. → `categories.categories` (sin FK) |
+| `external_id` | bigint | no |  |
+| `is_income` | boolean | no |  |
+| `sync_id` | uuid | no | FK → `integrations.bluecoins_syncs` |
+
+Índices (además de la PK `pk_bluecoins_categories`):
+
+| Nombre | Columnas | Único | Filtro |
+|---|---|---|---|
+| `ix_bluecoins_categories_sync_id_external_id_is_income` | `sync_id`, `external_id`, `is_income` | sí |  |
+
+| Clave foránea | Columnas | Referencia | ON DELETE |
+|---|---|---|---|
+| `fk_bluecoins_categories_bluecoins_syncs_sync_id` | `sync_id` | `integrations.bluecoins_syncs` | CASCADE |
 
 #### `integrations.import_accounts`
 

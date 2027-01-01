@@ -37,6 +37,43 @@
 
 **Exportación en CSV.** Se reconoce la cabecera en español (`Nombre`, `Gastos`, `Transferir`, `Balance inicial`), además de las dos en inglés. Las mitades de una transferencia se emparejan por fecha, nombre y monto, no por orden: Bluecoins omite las cuentas ocultas y deja mitades sueltas. Un gasto en dólares desde una cuenta en soles entra en soles, con el tipo de cambio del archivo, y el monto original queda en la nota.
 
-**Copia (`.fydb`).** `IBluecoinsBackups` la lee y devuelve sus cuentas, categorías y movimientos con el ID de Bluecoins. Aún no la usa nadie: es la primera fase de la sincronización, y el lector no toca el ledger. El formato y sus reglas están en el [ADR-025](../adr/ADR-025-sincronizar-bluecoins.md).
+**Copia (`.fydb`).** `IBluecoinsBackups` la lee y devuelve sus cuentas, categorías y movimientos con el ID de Bluecoins. El lector no toca el ledger. El formato y sus reglas están en el [ADR-025](../adr/ADR-025-sincronizar-bluecoins.md).
+
+### Sincronización con el ledger (1-ene-2027)
+
+Deja los libros de la persona como dice la copia. Por ahora la copia se sube por la API; Google Drive y la pantalla son las fases siguientes. La copia no se guarda. Por la API admite hasta 8 MB; una real pesa menos de medio.
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST W/bluecoins/preview` | Qué cambiaría, qué espera y por qué, las cuentas y categorías con su sugerencia por nombre, y los saldos comparados. No escribe nada |
+| `PUT W/bluecoins/mappings` | Qué cuenta y qué categoría propias es cada una de Bluecoins. Se elige una vez; las que no se nombran quedan igual |
+| `POST W/bluecoins/sync?copiedAt=&matches=&confirmedRemovals=` | Aplica la copia. Exige `Idempotency-Key` |
+
+Las tablas son `bluecoins_syncs` (una por persona y libro, con sus equivalencias) y `bluecoins_links` (qué operación es cada movimiento, con la huella de lo último que se escribió). Los ID son los de Bluecoins, no los nombres. `BluecoinsPlanner` decide y no escribe: la vista previa y la sincronización usan las mismas reglas.
+
+| En la copia | En FinanzasHub |
+|---|---|
+| Movimiento nuevo | Se registra |
+| El mismo, sin cambios | Nada |
+| Editado | Cambia la misma operación, con antes y después en la auditoría |
+| Eliminado | Se anula con el motivo «Eliminado en Bluecoins» |
+| Eliminado y otra vez vigente | Se restaura la misma operación |
+| Cambia entre gasto o ingreso y transferencia | Se anula la anterior y se registra otra |
+| Ya no aparece | No se anula: queda marcado y se avisa |
+| Parecido a uno registrado aquí de otra forma | Espera. `matches=link` los une, `register` lo registra aparte |
+| Sin equivalencia, en otra moneda o ilegible | Espera con su motivo y no frena a los demás |
+
+**Protecciones**
+
+- Una copia más antigua que la última se rechaza (`bluecoins.copy_older`), y una con fecha futura también.
+- Dos sincronizaciones a la vez se turnan con `IRowLock` sobre la fila de `bluecoins_syncs`.
+- Si entre anulados y desaparecidos se pasa de 20 movimientos o del 5 % de los enlazados, no se escribe nada (`bluecoins.too_many_removals`) hasta repetir con `confirmedRemovals` igual a ese número. Los límites se cambian en la [configuración](../devops/configuration.md).
+- Un movimiento sincronizado no se edita ni se anula aquí: se corrige en Bluecoins.
+- Lo que mueve una meta o una inversión, lo que se pagó con una meta y lo que sostiene un gasto compartido no se une ni se registra dos veces: espera con `usedElsewhere`.
+- La auditoría guarda recuentos de cada sincronización, y los logs no llevan el contenido de los movimientos.
+
+**Saldos comparados.** Por cuenta: `Bluecoins − FinanzasHub = por traer − solo aquí`. `unexplained` debe ser siempre cero: si no lo es, un movimiento que consta al día no vale lo mismo en los dos sitios.
+
+**Límites de hoy.** Sincronizar no genera avisos de presupuesto ni de movimiento grande. Las cuentas de una meta o de una inversión no se pueden elegir. Una cuenta con saldo inicial propio no recibe el de Bluecoins: espera con `openingBalanceExists`.
 
 Desde la fase 12 también se sube un **Excel (.xlsx)** de banco (formato `Xlsx`): su primera hoja se lee con `ISpreadsheets` y pasa por el mismo lector que la tabla de un CSV.

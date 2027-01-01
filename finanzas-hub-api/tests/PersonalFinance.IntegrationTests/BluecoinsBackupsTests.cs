@@ -1,5 +1,5 @@
-using Microsoft.Data.Sqlite;
 using PersonalFinance.Infrastructure.Bluecoins;
+using PersonalFinance.IntegrationTests.Support;
 using PersonalFinance.Modules.Integrations.Domain;
 
 namespace PersonalFinance.IntegrationTests;
@@ -7,15 +7,7 @@ namespace PersonalFinance.IntegrationTests;
 /// <summary>Opening a Bluecoins backup, which is a file from outside. The databases are made here, with invented data.</summary>
 public class BluecoinsBackupsTests
 {
-    private const string Schema = """
-        CREATE TABLE TRANSACTIONSTABLE (transactionsTableID INTEGER PRIMARY KEY, itemID INTEGER, uidPairID INTEGER, amount INTEGER, transactionCurrency TEXT, conversionRateNew REAL,
-            date TEXT, transactionTypeID INTEGER, categoryID INTEGER, accountID INTEGER, notes TEXT, deletedTransaction INTEGER, reminderTransaction INTEGER, newSplitTransactionID INTEGER);
-        CREATE TABLE ACCOUNTSTABLE (accountsTableID INTEGER PRIMARY KEY, accountName TEXT, accountTypeID INTEGER, accountHidden INTEGER, accountCurrency TEXT, accountConversionRateNew REAL);
-        CREATE TABLE ACCOUNTTYPETABLE (accountTypeTableID INTEGER PRIMARY KEY, accountTypeName TEXT);
-        CREATE TABLE CHILDCATEGORYTABLE (categoryTableID INTEGER PRIMARY KEY, childCategoryName TEXT, parentCategoryID INTEGER);
-        CREATE TABLE PARENTCATEGORYTABLE (parentCategoryTableID INTEGER PRIMARY KEY, parentCategoryName TEXT);
-        CREATE TABLE ITEMTABLE (itemTableID INTEGER PRIMARY KEY, itemName TEXT);
-        CREATE TABLE LABELSTABLE (labelsTableID INTEGER PRIMARY KEY, labelName TEXT, transactionIDLabels INTEGER);
+    private const string Data = """
         INSERT INTO ACCOUNTTYPETABLE VALUES (4, 'Banco');
         INSERT INTO ACCOUNTSTABLE VALUES (1, 'Banco de prueba', 4, 0, 'PEN', 1.0);
         INSERT INTO PARENTCATEGORYTABLE VALUES (7, 'Comida');
@@ -27,28 +19,7 @@ public class BluecoinsBackupsTests
 
     private static readonly SqliteBluecoinsBackups Backups = new();
 
-    /// <summary>A backup as the phone writes it: with a write-ahead log and the version of its format.</summary>
-    private static byte[] Backup(string sql = "", long version = SqliteBluecoinsBackups.KnownVersion, string schema = Schema)
-    {
-        var folder = Directory.CreateTempSubdirectory("bluecoins-test-");
-        try
-        {
-            var path = Path.Combine(folder.FullName, "made.db");
-            using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
-            {
-                connection.Open();
-                using var command = connection.CreateCommand();
-                command.CommandText = $"PRAGMA journal_mode = WAL; {schema} {sql} PRAGMA user_version = {version};";
-                command.ExecuteNonQuery();
-            }
-
-            return File.ReadAllBytes(path);
-        }
-        finally
-        {
-            folder.Delete(recursive: true);
-        }
-    }
+    private static byte[] Backup(string sql = "", long version = SqliteBluecoinsBackups.KnownVersion) => BluecoinsCopy.Make($"{Data} {sql}", version);
 
     [Fact]
     public void A_backup_is_read_with_its_accounts_categories_and_labels()

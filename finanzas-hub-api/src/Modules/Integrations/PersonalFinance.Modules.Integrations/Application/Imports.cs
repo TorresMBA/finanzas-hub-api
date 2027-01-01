@@ -161,7 +161,7 @@ internal sealed class UploadImportHandler(IIntegrationsDb db, ImportReader reade
     }
 
     /// <summary>The category of the person a category of the file is: the same name under the same group, or the only one with that name.</summary>
-    private static Guid? Match(IReadOnlyList<CategoryInfo> known, bool isIncome, string group, string name)
+    internal static Guid? Match(IReadOnlyList<CategoryInfo> known, bool isIncome, string group, string name)
     {
         if (name.Length == 0)
         {
