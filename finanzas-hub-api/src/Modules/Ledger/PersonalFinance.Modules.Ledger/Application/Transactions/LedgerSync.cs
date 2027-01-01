@@ -4,6 +4,7 @@ using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Modules.Ledger.Application.Abstractions;
 using PersonalFinance.Modules.Ledger.Application.Accounts;
 using PersonalFinance.Modules.Ledger.Contracts;
+using PersonalFinance.Modules.Ledger.Contracts.Events;
 using PersonalFinance.Modules.Ledger.Domain;
 
 namespace PersonalFinance.Modules.Ledger.Application.Transactions;
@@ -17,6 +18,9 @@ internal sealed class LedgerSync(
 {
     private const string Module = "integrations";
     private const string SourceType = "bluecoins";
+
+    /// <summary>Whether the movement belongs to the other application, where it is corrected.</summary>
+    public static bool Owns(Operation operation) => operation is { SourceModule: Module, SourceType: SourceType };
 
     public async Task<IReadOnlyList<LedgerUnsyncedMovement>> GetUnsyncedAsync(CancellationToken cancellationToken)
     {
@@ -72,14 +76,14 @@ internal sealed class LedgerSync(
         Adopt(batch.Adoptions, operations, userId);
         Void(batch, operations, userId);
         var refusedWrites = Write(batch.Writes, operations, loaded.Value, userId);
-        var (posted, refusedPosts) = Post(batch.Posts, loaded.Value, userId);
+        var (posted, refusedPosts) = Post(batch, loaded.Value, userId);
         return new LedgerSyncOutcome(posted, refusedPosts, refusedWrites);
     }
 
-    private (IReadOnlyList<Guid?> Posted, IReadOnlyDictionary<int, Error> Refused) Post(IReadOnlyList<LedgerSyncPost> posts, MovementContext context, Guid userId)
+    private (IReadOnlyList<Guid?> Posted, IReadOnlyDictionary<int, Error> Refused) Post(LedgerSyncBatch batch, MovementContext context, Guid userId)
     {
-        var (posted, refused, registered) = (new List<Guid?>(posts.Count), new Dictionary<int, Error>(), new List<Operation>(posts.Count));
-        foreach (var (index, post) in posts.Index())
+        var (posted, refused, registered) = (new List<Guid?>(batch.Posts.Count), new Dictionary<int, Error>(), new List<Operation>(batch.Posts.Count));
+        foreach (var (index, post) in batch.Posts.Index())
         {
             var built = context.Build(post.Item, clock.UtcNow);
             if (built.IsFailure)
@@ -91,6 +95,11 @@ internal sealed class LedgerSync(
 
             built.Value.AttributeTo(Module, SourceType, post.SourceId);
             registered.Add(built.Value);
+            if (built.Value.OccurredOn >= batch.NewsFrom)
+            {
+                built.Value.Announce(LedgerOperationChange.Posted);
+            }
+
             posted.Add(built.Value.Id);
         }
 

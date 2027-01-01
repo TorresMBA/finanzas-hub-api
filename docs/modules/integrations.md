@@ -41,12 +41,12 @@
 
 ### Sincronización con el ledger (1-ene-2027)
 
-Deja los libros de la persona como dice la copia. Por ahora la copia se sube por la API; Google Drive y la pantalla son las fases siguientes. La copia no se guarda. Por la API admite hasta 8 MB; una real pesa menos de medio.
+Deja los libros de la persona como dice la copia, que llega de Google Drive (abajo) o se sube por la API. La copia no se guarda. Por la API admite hasta 8 MB; una real pesa menos de medio.
 
 | Endpoint | Qué hace |
 |---|---|
 | `POST W/bluecoins/preview` | Qué cambiaría, qué espera y por qué, las cuentas y categorías con su sugerencia por nombre, y los saldos comparados. No escribe nada |
-| `PUT W/bluecoins/mappings` | Qué cuenta y qué categoría propias es cada una de Bluecoins. Se elige una vez; las que no se nombran quedan igual |
+| `PUT W/bluecoins/mappings` | Qué cuenta y qué categoría propias es cada una de Bluecoins. Se elige una vez; las que no se nombran quedan igual. Con `create` abre la cuenta (banco, efectivo o billetera) o crea la categoría |
 | `POST W/bluecoins/sync?copiedAt=&matches=&confirmedRemovals=` | Aplica la copia. Exige `Idempotency-Key` |
 
 Las tablas son `bluecoins_syncs` (una por persona y libro, con sus equivalencias) y `bluecoins_links` (qué operación es cada movimiento, con la huella de lo último que se escribió). Los ID son los de Bluecoins, no los nombres. `BluecoinsPlanner` decide y no escribe: la vista previa y la sincronización usan las mismas reglas.
@@ -74,6 +74,27 @@ Las tablas son `bluecoins_syncs` (una por persona y libro, con sus equivalencias
 
 **Saldos comparados.** Por cuenta: `Bluecoins − FinanzasHub = por traer − solo aquí`. `unexplained` debe ser siempre cero: si no lo es, un movimiento que consta al día no vale lo mismo en los dos sitios.
 
-**Límites de hoy.** Sincronizar no genera avisos de presupuesto ni de movimiento grande. Las cuentas de una meta o de una inversión no se pueden elegir. Una cuenta con saldo inicial propio no recibe el de Bluecoins: espera con `openingBalanceExists`.
+**Avisos.** Un movimiento nuevo de los últimos 7 días avisa como cualquiera: presupuesto o movimiento grande. La primera sincronización, lo antiguo, lo editado y lo anulado no avisan.
+
+**Límites de hoy.** Las cuentas de una meta o de una inversión no se pueden elegir. Una cuenta con saldo inicial propio no recibe el de Bluecoins: espera con `openingBalanceExists`.
+
+### Google Drive (1-ene-2027)
+
+Cada persona lo activa en `/integrations`; está apagado por defecto. Cómo se configura y se conecta: [bluecoins-drive.md](../devops/bluecoins-drive.md).
+
+| Endpoint (`W/bluecoins/connection`) | Qué hace |
+|---|---|
+| `GET` | Estado: carpeta, código, última copia, última sincronización y lo que espera |
+| `PUT` | Guarda la carpeta. Una distinta vuelve a empezar: nuevo código y nueva confirmación |
+| `POST /verify` | Busca dentro la carpeta con el código |
+| `PATCH` | Enciende o apaga |
+| `GET /preview` | Descarga la copia, dice qué cambiaría y la olvida |
+| `POST /sync` | Deja pedida la sincronización y responde 202; la hace el Worker. La primera vez es también la confirmación para seguir solo |
+
+- **La carpeta es de quien la conecta.** Conocer su enlace no basta: hay que crear dentro una carpeta con un código que solo ve esa persona, y un lector no puede.
+- `SyncBluecoinsJob` mira cada minuto a quién le toca: cada 30 minutos, o enseguida si lo pidió. Actúa como cada persona, sin saltarse el filtro de dueño, y el fallo de una no detiene a las demás. Solo llama a Google por quien lo tiene encendido y confirmado.
+- Una copia igual a la anterior (mismo `md5Checksum`) no se descarga. Si Google falla, se reintenta a los 5 minutos y lo pedido sigue pedido.
+- Avisos con la categoría `Sync`, una vez por copia: pide confirmación, no se puede abrir la carpeta, copia ilegible o 48 horas sin una nueva.
+- La tabla es `bluecoins_connections`, una por persona y libro. `GoogleBluecoinsDrive` habla con Google sin su SDK, con permiso de solo lectura.
 
 Desde la fase 12 también se sube un **Excel (.xlsx)** de banco (formato `Xlsx`): su primera hoja se lee con `ISpreadsheets` y pasa por el mismo lector que la tabla de un CSV.

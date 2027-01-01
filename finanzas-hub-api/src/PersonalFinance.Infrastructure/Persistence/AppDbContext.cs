@@ -118,6 +118,8 @@ internal sealed class AppDbContext(
 
     public DbSet<BluecoinsLink> BluecoinsLinks => Set<BluecoinsLink>();
 
+    public DbSet<BluecoinsConnection> BluecoinsConnections => Set<BluecoinsConnection>();
+
     // Read by the global query filters. With no user or workspace they match nothing.
     private Guid CurrentUserId => currentUser.UserId ?? Guid.Empty;
 

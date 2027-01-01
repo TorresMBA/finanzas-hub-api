@@ -65,7 +65,19 @@ Con tu exportación real, ten en cuenta:
 - Las transferencias con una cuenta oculta, o cuya otra mitad se eliminó, no entran.
 - Lo importado no se deshace de una vez: se anula movimiento por movimiento.
 
-**La sincronización automática todavía no se puede probar.** Está hecho el lector de la copia `.fydb`, sin pantalla ni conexión con Drive.
+### Sincronización automática (sin publicar)
+
+Necesita la cuenta de servicio ya configurada en el servidor ([bluecoins-drive.md](../devops/bluecoins-drive.md)).
+
+| # | Qué hacer | Qué debe pasar |
+|---|---|---|
+| 3.6 ★ | **Integraciones**: enciende «Sincronizar Bluecoins», comparte la carpeta con el correo que sale y pega su enlace. Pulsa **Ya la creé, comprobar** sin crear la carpeta con el código | Dice que todavía no la ve |
+| 3.7 ★ | Crea la carpeta con el código y comprueba otra vez | Se abre la revisión con tus cuentas y categorías |
+| 3.8 ★ | Crea antes tus tarjetas en **Cuentas**. Elige cada cuenta, pulsa **Crear las que faltan**, guarda y confirma | Dice «Sincronizando» y termina en uno o dos minutos. Los saldos coinciden con Bluecoins |
+| 3.9 ★ | En el celular, registra un gasto y deja que Bluecoins sincronice. Pulsa **Sincronizar ahora** | Aparece una sola vez. Al abrirlo dice que viene de Bluecoins, sin Editar ni Anular |
+| 3.10 | En el celular, edita ese gasto y luego elimínalo, sincronizando cada vez | Cambia el mismo movimiento, y después queda anulado |
+| 3.11 | Apaga el interruptor y registra otro gasto en el celular | No llega. Lo anterior se queda |
+| 3.12 | Con B, pega el enlace de la carpeta de A | No puede pasar de la comprobación: el código de B no está dentro |
 
 ## 4. Gastos compartidos y «Tu círculo» (1.2.0)
 

@@ -13,7 +13,10 @@ public enum NotificationCategory
     Goals,
 
     /// <summary>What happens in a group the person splits expenses with: a new expense with their part, a payment, a reminder.</summary>
-    Shared
+    Shared,
+
+    /// <summary>What another application sends on its own, like Bluecoins: it stopped arriving or needs the person to confirm.</summary>
+    Sync
 }
 
 public enum NotificationSeverity

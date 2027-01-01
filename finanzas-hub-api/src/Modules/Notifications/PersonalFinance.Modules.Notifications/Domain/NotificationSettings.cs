@@ -75,8 +75,8 @@ public sealed class NotificationSettings : AggregateRoot
         LargeMovementThreshold = DefaultLargeMovementThreshold
     };
 
-    /// <summary>A budget about to run out or a payment coming up is worth an email; a large movement the person just made is not.</summary>
-    public static bool EmailByDefault(NotificationCategory category) => category is NotificationCategory.Budget or NotificationCategory.Bills;
+    /// <summary>A budget about to run out, a payment coming up or a synchronisation that stopped is worth an email; a large movement the person just made is not.</summary>
+    public static bool EmailByDefault(NotificationCategory category) => category is NotificationCategory.Budget or NotificationCategory.Bills or NotificationCategory.Sync;
 
     public bool EmailEnabled(NotificationCategory category) => Preference(category, NotificationChannel.Email)?.Enabled ?? EmailByDefault(category);
 

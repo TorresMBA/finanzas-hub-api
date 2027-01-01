@@ -52,5 +52,7 @@ internal sealed class IntegrationsUsage(IIntegrationsDb db) : IAccountUsage, ICa
         || await db.CategorizationRules.IgnoreQueryFilters().AnyAsync(rule => rule.WorkspaceId == workspaceId, cancellationToken)
         || await db.BluecoinsSyncs.IgnoreQueryFilters().AnyAsync(sync => sync.WorkspaceId == workspaceId, cancellationToken);
 
-    public Task RemoveLeftoversAsync(Guid workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>A folder that was given and never used.</summary>
+    public Task RemoveLeftoversAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        db.BluecoinsConnections.IgnoreQueryFilters().Where(connection => connection.WorkspaceId == workspaceId).ExecuteDeleteAsync(cancellationToken);
 }

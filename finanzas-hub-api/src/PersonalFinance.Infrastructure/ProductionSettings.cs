@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using PersonalFinance.Infrastructure.Bluecoins;
 using PersonalFinance.Infrastructure.Email;
 using PersonalFinance.Infrastructure.WhatsApp;
 
@@ -50,6 +51,11 @@ public static class ProductionSettings
                     problems.Add($"WhatsApp:{name} is not set while WhatsApp:Enabled is true.");
                 }
             }
+        }
+
+        if (!GoogleServiceAccount.From(configuration).IsUsable)
+        {
+            problems.Add($"{GoogleServiceAccount.ConfigurationKey} is not the key of a Google service account in base64.");
         }
 
         return problems;
