@@ -4,6 +4,14 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.4.1] - 2027-01-01
+
+Solo API y Worker; la web sigue en 1.4.0. No cambia nada para quien la usa. Lleva lo de la 1.4.0, cuya API no llegó a desplegarse, incluidas sus dos migraciones.
+
+### Corregido
+
+- El aviso que frenó el quality gate de la 1.4.0: S1192, un texto repetido en la configuración de las tablas de Bluecoins.
+
 ## [1.4.0] - 2027-01-01
 
 API, Worker y web. Trae las migraciones `AddBluecoinsSync` y `AddBluecoinsConnections`, que solo crean tablas. La API se despliega antes que la web.

@@ -95,6 +95,9 @@ internal sealed class CategorizationRuleConfiguration : IEntityTypeConfiguration
 
 internal sealed class BluecoinsSyncConfiguration : IEntityTypeConfiguration<BluecoinsSync>
 {
+    /// <summary>The column each list keeps to know which synchronisation it is of.</summary>
+    private const string Owner = "SyncId";
+
     public void Configure(EntityTypeBuilder<BluecoinsSync> builder)
     {
         builder.ToTable("bluecoins_syncs", Schemas.Integrations);
@@ -106,21 +109,21 @@ internal sealed class BluecoinsSyncConfiguration : IEntityTypeConfiguration<Blue
         builder.OwnsMany(sync => sync.Accounts, accounts =>
         {
             accounts.ToTable("bluecoins_accounts", Schemas.Integrations);
-            accounts.WithOwner().HasForeignKey("SyncId");
+            accounts.WithOwner().HasForeignKey(Owner);
             accounts.HasKey(account => account.Id);
             accounts.Property(account => account.Id).ValueGeneratedNever();
-            accounts.HasIndex("SyncId", nameof(BluecoinsAccountMap.ExternalId)).IsUnique();
-            accounts.HasIndex("SyncId", nameof(BluecoinsAccountMap.AccountId)).IsUnique();
+            accounts.HasIndex(Owner, nameof(BluecoinsAccountMap.ExternalId)).IsUnique();
+            accounts.HasIndex(Owner, nameof(BluecoinsAccountMap.AccountId)).IsUnique();
         });
         builder.Navigation(sync => sync.Accounts).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.OwnsMany(sync => sync.Categories, categories =>
         {
             categories.ToTable("bluecoins_categories", Schemas.Integrations);
-            categories.WithOwner().HasForeignKey("SyncId");
+            categories.WithOwner().HasForeignKey(Owner);
             categories.HasKey(category => category.Id);
             categories.Property(category => category.Id).ValueGeneratedNever();
-            categories.HasIndex("SyncId", nameof(BluecoinsCategoryMap.ExternalId), nameof(BluecoinsCategoryMap.IsIncome)).IsUnique();
+            categories.HasIndex(Owner, nameof(BluecoinsCategoryMap.ExternalId), nameof(BluecoinsCategoryMap.IsIncome)).IsUnique();
         });
         builder.Navigation(sync => sync.Categories).UsePropertyAccessMode(PropertyAccessMode.Field);
     }

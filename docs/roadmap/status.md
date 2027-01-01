@@ -108,7 +108,7 @@ Incluye: editar un movimiento programado, sin migración, y las frecuencias sema
 
 Fase 2 hecha el 1-ene-2027, en la 1.4.0: la sincronización con el ledger, subiendo la copia por la API ([integrations.md](../modules/integrations.md#bluecoins)). En local, 339 tests del backend en verde. Con las tres copias reales en una base desechable: la primera registra 1163 movimientos, la segunda añade uno y edita otro, la tercera anula los dos de prueba y repetir cualquiera no cambia nada. Tres transferencias con una mitad eliminada en Bluecoins quedan esperando a la persona.
 
-Fases 3 y 4 hechas el 1-ene-2027, en la 1.4.0: la conexión con Google Drive, el job del Worker y la pantalla para activarlo ([integrations.md](../modules/integrations.md#google-drive-1-ene-2027)). En local, 343 tests del backend, 175 de la web y 35 E2E en verde.
+Fases 3 y 4 hechas el 1-ene-2027, en la 1.4.0 (desplegable con la API 1.4.1): la conexión con Google Drive, el job del Worker y la pantalla para activarlo ([integrations.md](../modules/integrations.md#google-drive-1-ene-2027)). En local, 343 tests del backend, 175 de la web y 35 E2E en verde.
 
 La persona la probó en local con su Drive. Pendiente: poner la clave en el servidor ([bluecoins-drive.md](../devops/bluecoins-drive.md)). Sigue sin comprobar que los ID se conserven al restaurar una copia.
 
