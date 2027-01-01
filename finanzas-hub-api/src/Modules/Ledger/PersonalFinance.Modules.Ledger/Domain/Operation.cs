@@ -33,6 +33,8 @@ public enum EntryDirection
 /// </summary>
 public sealed class Operation : AggregateRoot, IOwned
 {
+    private static readonly Error NotFound = Error.NotFound("ledger.transaction.not_found", "The transaction was not found.");
+
     public const int MaxDescriptionLength = 120;
     public const int MaxMerchantLength = 80;
     public const int MaxNoteLength = 500;
@@ -316,11 +318,13 @@ public sealed class Operation : AggregateRoot, IOwned
             return Error.BusinessRule("ledger.transfer.not_editable", "Only a transfer between two accounts of one book is edited here.");
         }
 
-        if (Status == OperationStatus.Voided)
-        {
-            return Error.BusinessRule("ledger.transaction.voided", "A voided transaction cannot be edited.");
-        }
+        return Status == OperationStatus.Voided
+            ? Error.BusinessRule("ledger.transaction.voided", "A voided transaction cannot be edited.")
+            : RewriteTransfer(from, to, amountOut, amountIn, occurredOn, description, note);
+    }
 
+    private Result RewriteTransfer(Account from, Account to, decimal amountOut, decimal? amountIn, DateOnly occurredOn, string? description, string? note)
+    {
         var allowed = CheckTransfer(from, to, amountOut, amountIn);
         if (allowed.IsFailure)
         {
@@ -461,7 +465,7 @@ public sealed class Operation : AggregateRoot, IOwned
     public Result VoidAsCounterpartOf(Operation leg, string? reason, DateTimeOffset now) =>
         CounterpartOperationId == leg.Id && leg.CounterpartOperationId == Id
             ? VoidCore(reason, now)
-            : Error.NotFound("ledger.transaction.not_found", "The transaction was not found.");
+            : NotFound;
 
     /// <summary>The balance an account starts with. It is an entry like any other, so the balance is still only a sum.</summary>
     public static Result<Operation> OpenBalance(Account account, decimal balance, DateOnly occurredOn, DateTimeOffset now) =>
@@ -479,11 +483,12 @@ public sealed class Operation : AggregateRoot, IOwned
         OperationKind kind, Account account, decimal amount, Guid categoryId, DateOnly occurredOn, string? description, string? merchant, string? note)
     {
         var editable = EnsureOwnTransaction("edited");
-        if (editable.IsFailure)
-        {
-            return editable;
-        }
+        return editable.IsFailure ? editable : RewriteTransaction(kind, account, amount, categoryId, occurredOn, description, merchant, note);
+    }
 
+    private Result RewriteTransaction(
+        OperationKind kind, Account account, decimal amount, Guid categoryId, DateOnly occurredOn, string? description, string? merchant, string? note)
+    {
         if (kind is not (OperationKind.Income or OperationKind.Expense))
         {
             return Error.Validation("ledger.transaction.kind_invalid", "A transaction is either an income or an expense.");
@@ -528,7 +533,7 @@ public sealed class Operation : AggregateRoot, IOwned
     {
         if (SourceModule != module || !IsTransaction || !IsEffective)
         {
-            return Error.NotFound("ledger.transaction.not_found", "The transaction was not found.");
+            return NotFound;
         }
 
         var entry = _entries.Single();
@@ -541,6 +546,69 @@ public sealed class Operation : AggregateRoot, IOwned
 
         OccurredOn = occurredOn;
         entry.Rewrite(account, entry.Direction, amount, occurredOn);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Writes again a movement a module registered, with what that module says it is now: an income or an expense as
+    /// either of them, a transfer as a transfer and an opening balance as one. Asked by that same module.
+    /// </summary>
+    /// <param name="counter">Where a transfer arrives.</param>
+    /// <param name="amount">Positive. For an opening balance it carries its sign.</param>
+    /// <param name="categoryId">Required for an income or an expense.</param>
+    public Result RewriteAs(
+        string module, OperationKind kind, Account account, Account? counter, decimal amount, decimal? counterAmount, Guid? categoryId, DateOnly occurredOn,
+        string description, string? note)
+    {
+        if (SourceModule != module || !IsEffective)
+        {
+            return NotFound;
+        }
+
+        if (IsTransaction && categoryId is { } category)
+        {
+            return RewriteTransaction(kind, account, amount, category, occurredOn, description, Merchant, note);
+        }
+
+        if (kind == Kind && kind == OperationKind.Transfer && counter is not null)
+        {
+            return RewriteTransfer(account, counter, amount, counterAmount, occurredOn, description, note);
+        }
+
+        return kind == Kind && kind == OperationKind.OpeningBalance
+            ? RewriteOpeningBalance(account, amount, occurredOn)
+            : Error.BusinessRule("ledger.transaction.kind_invalid", "A movement does not become one of another kind. Void it and register the other.");
+    }
+
+    private Result RewriteOpeningBalance(Account account, decimal balance, DateOnly occurredOn)
+    {
+        var entry = _entries.Single();
+        var movable = entry.AccountId == account.Id ? account.EnsureNotManaged() : account.EnsureMovedByHand();
+        var valid = movable.IsFailure ? movable : Entry.Validate(account, Math.Abs(balance));
+        if (valid.IsFailure)
+        {
+            return valid;
+        }
+
+        OccurredOn = occurredOn;
+        entry.Rewrite(account, balance >= 0 ? EntryDirection.In : EntryDirection.Out, Math.Abs(balance), occurredOn);
+        return Result.Success();
+    }
+
+    /// <summary>Puts back in force a movement a module registered and had voided, asked by that same module.</summary>
+    public Result RestoreFor(string module)
+    {
+        if (SourceModule != module)
+        {
+            return NotFound;
+        }
+
+        if (Status == OperationStatus.Voided)
+        {
+            (Status, VoidedAt, VoidReason) = (OperationStatus.Confirmed, null, null);
+            _entries.ForEach(entry => entry.Include());
+        }
+
         return Result.Success();
     }
 
@@ -562,7 +630,7 @@ public sealed class Operation : AggregateRoot, IOwned
 
     /// <summary>Voids a movement that a module registered, asked by that same module.</summary>
     public Result VoidFor(string module, string? reason, DateTimeOffset now) =>
-        SourceModule == module ? VoidCore(reason, now) : Error.NotFound("ledger.transaction.not_found", "The transaction was not found.");
+        SourceModule == module ? VoidCore(reason, now) : NotFound;
 
     private Result VoidCore(string? reason, DateTimeOffset now)
     {
@@ -659,11 +727,15 @@ public sealed class Operation : AggregateRoot, IOwned
     public Result SetTags(IReadOnlyCollection<Guid> tagIds)
     {
         var editable = EnsureOwnTransaction("tagged");
-        if (editable.IsFailure)
-        {
-            return editable;
-        }
+        return editable.IsFailure ? editable : ReplaceTags(tagIds);
+    }
 
+    /// <summary>The tags of an income or an expense a module registered, asked by that same module.</summary>
+    public Result SetTagsFor(string module, IReadOnlyCollection<Guid> tagIds) =>
+        SourceModule == module && IsTransaction ? ReplaceTags(tagIds) : NotFound;
+
+    private Result ReplaceTags(IReadOnlyCollection<Guid> tagIds)
+    {
         var distinct = tagIds.Distinct().ToList();
         if (distinct.Count > MaxTags)
         {
@@ -824,6 +896,8 @@ public sealed class Entry : Entity, IOwned
     }
 
     internal void Exclude() => IsEffective = false;
+
+    internal void Include() => IsEffective = true;
 
     /// <summary>Records what the entry is worth in the base currency, at the rate that applied on its date.</summary>
     /// <param name="rate">Null when there is nothing to record: the entry is in the base currency, or no rate applies.</param>

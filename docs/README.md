@@ -53,6 +53,7 @@ Cada carpeta de área tiene un `README.md` con el orden de lectura, y además: *
 | Configuración y variables de entorno | [devops/configuration.md](devops/configuration.md) |
 | Secretos (cadena de conexión, SMTP, WhatsApp, CI) | [devops/secrets.md](devops/secrets.md) |
 | Desplegar en Mercury o en otro servidor | [devops/deployment.md](devops/deployment.md) |
+| Conectar Bluecoins con Google Drive | [devops/bluecoins-drive.md](devops/bluecoins-drive.md) |
 | Salir a producción: lista previa y comprobaciones | [devops/go-live.md](devops/go-live.md) |
 | Pipelines | [devops/ci-cd.md](devops/ci-cd.md) |
 | Dar algo por terminado | [getting-started/definition-of-done.md](getting-started/definition-of-done.md) |
@@ -98,4 +99,4 @@ Los documentos nacieron de un único análisis y conservan sus letras de secció
 
 ## Estado
 
-Última versión: 1.3.2 (la web, 1.3.0). Lo siguiente está en [plan-webapp.md](roadmap/plan-webapp.md). El tablero con el estado de cada fase y lo que quedó pendiente está en [roadmap/status.md](roadmap/status.md), y la lista para salir a producción en [devops/go-live.md](devops/go-live.md). La fase 0 se rediseñó tras su revisión ([ADR-019](adr/ADR-019-simplificacion-de-la-plataforma.md)). El detalle de lo verificado y de lo que no está en [roadmap/phases.md](roadmap/phases.md).
+Última versión: 1.4.0. Lo siguiente está en [plan-webapp.md](roadmap/plan-webapp.md). El tablero con el estado de cada fase y lo que quedó pendiente está en [roadmap/status.md](roadmap/status.md), y la lista para salir a producción en [devops/go-live.md](devops/go-live.md). La fase 0 se rediseñó tras su revisión ([ADR-019](adr/ADR-019-simplificacion-de-la-plataforma.md)). El detalle de lo verificado y de lo que no está en [roadmap/phases.md](roadmap/phases.md).

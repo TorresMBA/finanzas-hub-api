@@ -60,11 +60,12 @@ public enum BluecoinsIssue
 /// <param name="IsDeleted">Deleted in the phone; the row stays in the backup.</param>
 /// <param name="Amount">Positive and in the currency of its account. An opening balance carries its sign.</param>
 /// <param name="CounterAmount">What arrives in the other account of a transfer, in the currency of that account.</param>
+/// <param name="SignedAmount">What it does to its account, also when it waits for a person; the other account of a transfer gets the counter amount.</param>
 /// <param name="SplitId">Shared by the parts of a purchase that was split. Each part is a movement of its own.</param>
 /// <param name="Issue">Null when it can be used, and when it was deleted, which only takes its id. Otherwise the rest is whatever could be read.</param>
 public sealed record BluecoinsMovement(
     long Id, long? CounterId, ImportKind Kind, bool IsDeleted, DateOnly? OccurredOn, long AccountId, decimal Amount, long? CounterAccountId, decimal? CounterAmount,
-    string Description, string? Note, long? CategoryId, long? SplitId, IReadOnlyList<string> Labels, BluecoinsIssue? Issue);
+    decimal SignedAmount, string Description, string? Note, long? CategoryId, long? SplitId, IReadOnlyList<string> Labels, BluecoinsIssue? Issue);
 
 /// <summary>
 /// What a backup of Bluecoins says, in the terms of this application. The format is not documented by its authors:
@@ -74,6 +75,8 @@ public sealed record BluecoinsMovement(
 public sealed record BluecoinsBackup(
     string BaseCurrency, IReadOnlyList<BluecoinsAccount> Accounts, IReadOnlyList<BluecoinsCategory> Categories, IReadOnlyList<BluecoinsMovement> Movements, int Reminders)
 {
+    public const int MaxBytes = 50 * 1024 * 1024;
+
     private const long OpeningBalance = 2;
     private const long Expense = 3;
     private const long Income = 4;
@@ -235,7 +238,7 @@ public sealed record BluecoinsBackup(
 
             var note = Clean(row.Notes, 500);
             return new BluecoinsMovement(
-                row.Id, null, kind, row.State == Deleted, DateOf(row), row.AccountId, kind == ImportKind.OpeningBalance ? amount : Math.Abs(amount), null, null,
+                row.Id, null, kind, row.State == Deleted, DateOf(row), row.AccountId, kind == ImportKind.OpeningBalance ? amount : Math.Abs(amount), null, null, amount,
                 name, note.Length > 0 ? note : null,
                 kind is ImportKind.Income or ImportKind.Expense ? row.CategoryId : null, row.SplitId, tables.Labels[row.Id].ToList(),
                 row.State == Deleted ? null : issue);

@@ -24,6 +24,7 @@ using PersonalFinance.Modules.Ledger.Application.Abstractions;
 using PersonalFinance.Modules.Notifications.Application.Abstractions;
 using PersonalFinance.Modules.Scheduling.Application.Abstractions;
 using PersonalFinance.Modules.SharedExpenses.Application.Abstractions;
+using PersonalFinance.Modules.Integrations.Application;
 using PersonalFinance.Modules.Integrations.Application.Abstractions;
 using PersonalFinance.Modules.Investments.Application.Abstractions;
 using PersonalFinance.Modules.Identity.Domain;
@@ -98,6 +99,12 @@ public static class DependencyInjection
         services.AddScoped<IEmailDispatcher, EmailDispatcher>();
         services.AddSingleton<ISpreadsheets, ClosedXmlSpreadsheets>();
         services.AddSingleton<IBluecoinsBackups, SqliteBluecoinsBackups>();
+        services.AddSingleton(new BluecoinsLimits(configuration.GetValue("Bluecoins:MaxRemovals", 20), configuration.GetValue("Bluecoins:MaxRemovalPercent", 5)));
+        services.AddSingleton(new BluecoinsSchedule(
+            TimeSpan.FromMinutes(Math.Max(configuration.GetValue("Bluecoins:CheckMinutes", 30), 1)), TimeSpan.FromHours(Math.Max(configuration.GetValue("Bluecoins:StaleHours", 48), 1))));
+        services.AddSingleton(GoogleServiceAccount.From(configuration));
+        services.AddSingleton<GoogleAccessTokens>();
+        services.AddHttpClient<IBluecoinsDrive, GoogleBluecoinsDrive>(GoogleBluecoinsDrive.Configure).RemoveAllLoggers();
 
         // Accounts are created from invitations unless the installation is opened on purpose.
         services.AddSingleton(new RegistrationPolicy(configuration.GetValue("Auth:OpenRegistration", false)));

@@ -214,12 +214,7 @@ public static partial class ImportFileReader
             _ => null
         };
 
-        private static List<string> LabelsOf(string labels) => labels
-            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(label => new string(label.Replace(' ', '-').Where(character => char.IsLetterOrDigit(character) || character is '-' or '_').ToArray()))
-            .Where(label => label.Length is > 0 and <= 40)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(10)
-            .ToList();
+        private static List<string> LabelsOf(string labels) =>
+            ImportLabels.Clean(labels.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 }

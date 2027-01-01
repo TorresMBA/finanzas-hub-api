@@ -14,7 +14,7 @@ internal sealed class SqliteBluecoinsBackups : IBluecoinsBackups
     /// <summary>The version of the format that was studied. Another one may mean the same columns hold something else.</summary>
     public const long KnownVersion = 47;
 
-    public const int MaxBytes = 50 * 1024 * 1024;
+    public const int MaxBytes = BluecoinsBackup.MaxBytes;
     public const int MaxRows = 200_000;
 
     private const int CommandTimeoutSeconds = 30;

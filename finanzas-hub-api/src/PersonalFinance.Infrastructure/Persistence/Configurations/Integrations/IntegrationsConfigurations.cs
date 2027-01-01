@@ -92,3 +92,70 @@ internal sealed class CategorizationRuleConfiguration : IEntityTypeConfiguration
         builder.HasIndex(rule => new { rule.WorkspaceId, rule.OwnerUserId, rule.PatternKey }).IsUnique().HasDatabaseName("ix_categorization_rules_owner_pattern");
     }
 }
+
+internal sealed class BluecoinsSyncConfiguration : IEntityTypeConfiguration<BluecoinsSync>
+{
+    public void Configure(EntityTypeBuilder<BluecoinsSync> builder)
+    {
+        builder.ToTable("bluecoins_syncs", Schemas.Integrations);
+        builder.HasKey(sync => sync.Id);
+        builder.Property(sync => sync.Id).ValueGeneratedNever();
+        builder.Property<uint>("Version").IsRowVersion();
+        builder.HasIndex(sync => new { sync.WorkspaceId, sync.OwnerUserId }).IsUnique().HasDatabaseName("ix_bluecoins_syncs_owner");
+
+        builder.OwnsMany(sync => sync.Accounts, accounts =>
+        {
+            accounts.ToTable("bluecoins_accounts", Schemas.Integrations);
+            accounts.WithOwner().HasForeignKey("SyncId");
+            accounts.HasKey(account => account.Id);
+            accounts.Property(account => account.Id).ValueGeneratedNever();
+            accounts.HasIndex("SyncId", nameof(BluecoinsAccountMap.ExternalId)).IsUnique();
+            accounts.HasIndex("SyncId", nameof(BluecoinsAccountMap.AccountId)).IsUnique();
+        });
+        builder.Navigation(sync => sync.Accounts).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.OwnsMany(sync => sync.Categories, categories =>
+        {
+            categories.ToTable("bluecoins_categories", Schemas.Integrations);
+            categories.WithOwner().HasForeignKey("SyncId");
+            categories.HasKey(category => category.Id);
+            categories.Property(category => category.Id).ValueGeneratedNever();
+            categories.HasIndex("SyncId", nameof(BluecoinsCategoryMap.ExternalId), nameof(BluecoinsCategoryMap.IsIncome)).IsUnique();
+        });
+        builder.Navigation(sync => sync.Categories).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class BluecoinsLinkConfiguration : IEntityTypeConfiguration<BluecoinsLink>
+{
+    public void Configure(EntityTypeBuilder<BluecoinsLink> builder)
+    {
+        builder.ToTable("bluecoins_links", Schemas.Integrations, table =>
+            table.HasCheckConstraint("ck_bluecoins_links_kind", "kind IN ('Income', 'Expense', 'Transfer', 'OpeningBalance')"));
+        builder.HasKey(link => link.Id);
+        builder.Property(link => link.Id).ValueGeneratedNever();
+        builder.Property(link => link.Kind).HasConversion<string>().HasMaxLength(16);
+        builder.Property(link => link.Fingerprint).HasMaxLength(64).IsFixedLength().IsRequired();
+
+        // A movement of Bluecoins is one operation, however many times its copy comes; and an operation is of one movement.
+        builder.HasIndex(link => new { link.WorkspaceId, link.OwnerUserId, link.ExternalId }).IsUnique().HasDatabaseName("ix_bluecoins_links_owner_external_id");
+        builder.HasIndex(link => link.OperationId).IsUnique();
+    }
+}
+
+internal sealed class BluecoinsConnectionConfiguration : IEntityTypeConfiguration<BluecoinsConnection>
+{
+    public void Configure(EntityTypeBuilder<BluecoinsConnection> builder)
+    {
+        builder.ToTable("bluecoins_connections", Schemas.Integrations);
+        builder.HasKey(connection => connection.Id);
+        builder.Property(connection => connection.Id).ValueGeneratedNever();
+        builder.Property(connection => connection.FolderId).HasMaxLength(100).IsRequired();
+        builder.Property(connection => connection.Code).HasMaxLength(32).IsRequired();
+        builder.Property(connection => connection.RequestedMatches).HasConversion<string>().HasMaxLength(16);
+        builder.Property(connection => connection.LastCheck).HasConversion<string>().HasMaxLength(32);
+        builder.Property(connection => connection.CopyHash).HasMaxLength(64);
+        builder.Property<uint>("Version").IsRowVersion();
+        builder.HasIndex(connection => new { connection.WorkspaceId, connection.OwnerUserId }).IsUnique().HasDatabaseName("ix_bluecoins_connections_owner");
+    }
+}

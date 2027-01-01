@@ -46,6 +46,10 @@ dotnet user-secrets list --project src/PersonalFinance.Api     # muestra los val
 | `WhatsApp:GraphApiVersion` | `v21.0` | Worker | Versión de la Graph API |
 | `WhatsApp:OutboxDirectory` | `personal-hub-whatsapp` en la carpeta temporal | Worker | Dónde se escriben los mensajes cuando no hay token |
 | `WhatsApp:ShowCodesWithoutAccount` | `true` en Development | API | Muestra el código de verificación en pantalla. **Nunca `true` fuera de Development**: Production no arranca con ella |
+| `Bluecoins:MaxRemovals`, `Bluecoins:MaxRemovalPercent` | 20 y 5 | API, Worker | Cuántos movimientos, o qué porcentaje de los enlazados, puede quitar una copia de Bluecoins sin que la persona lo confirme |
+| `Bluecoins:GoogleServiceAccount` | vacía | API, Worker | Clave JSON de la cuenta de servicio, en base64. Vacía: la sincronización con Google Drive no se ofrece. Ilegible: Production no arranca. Cómo crearla: [bluecoins-drive.md](bluecoins-drive.md) |
+| `Bluecoins:CheckMinutes` | 30 | Worker | Cada cuánto se mira la carpeta de cada persona |
+| `Bluecoins:StaleHours` | 48 | Worker | Cuántas horas sin una copia nueva antes de avisar |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4317` en `launchSettings` | API, Worker | Destino de la telemetría; sin ella no se exporta nada |
 | `Logging:LogLevel:*` | `Information`; EF Core, Npgsql y ASP.NET Core en `Warning` | API, Worker | Verbosidad de los logs |
 | Formato de los logs | Texto en Development; JSON de una línea fuera | API, Worker | `AddJsonConsole` con los scopes (correlación, usuario, espacio) en `ObservabilityExtensions` |
@@ -58,8 +62,8 @@ dotnet user-secrets list --project src/PersonalFinance.Api     # muestra los val
 |---|---|---|---|
 | `finanzas-hub-api/.env.example` | Sí | Nadie; es la plantilla | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` |
 | `finanzas-hub-api/.env` | **No** (`.gitignore`) | `docker compose` | Lo mismo, con tu contraseña local |
-| `/srv/mercury/apps/<env>/finanzas-hub-api.env` | No; vive en el servidor | Contenedor de la API | `ConnectionStrings__PersonalFinance`, `Cors__AllowedOrigins__0`, `Frontend__BaseUrl`, `WhatsApp__VerifyToken`, `WhatsApp__AppSecret`… |
-| `/srv/mercury/apps/<env>/finanzas-hub-worker.env` | No | Contenedor del Worker | La cadena de conexión, `Frontend__BaseUrl`, `Email__*`, `WhatsApp__*` |
+| `/srv/mercury/apps/<env>/finanzas-hub-api.env` | No; vive en el servidor | Contenedor de la API | `ConnectionStrings__PersonalFinance`, `Cors__AllowedOrigins__0`, `Frontend__BaseUrl`, `WhatsApp__VerifyToken`, `WhatsApp__AppSecret`, `Bluecoins__GoogleServiceAccount`… |
+| `/srv/mercury/apps/<env>/finanzas-hub-worker.env` | No | Contenedor del Worker | La cadena de conexión, `Frontend__BaseUrl`, `Email__*`, `WhatsApp__*`, `Bluecoins__GoogleServiceAccount` |
 | `/srv/mercury/apps/<env>/finanzas-hub-web.env` | No | nginx del frontend | `API_UPSTREAM` (host:puerto de la API) |
 
 La aplicación **no** lee ficheros `.env`: el local es solo para `docker compose`, y los del servidor los pasa el despliegue al contenedor como variables de entorno.

@@ -10,6 +10,7 @@ using PersonalFinance.BuildingBlocks.Application.Security;
 using PersonalFinance.Infrastructure;
 using PersonalFinance.Infrastructure.Messaging;
 using PersonalFinance.Infrastructure.Security;
+using PersonalFinance.Modules.Integrations.Application.Abstractions;
 
 namespace PersonalFinance.IntegrationTests.Support;
 
@@ -27,6 +28,8 @@ public sealed class ApiFixture : IAsyncLifetime
 
     internal FakeWorkspaceAccess Workspaces { get; } = new();
 
+    public FakeGoogleDrive Drive { get; } = new();
+
     public IServiceProvider Services => _factory.Services;
 
     /// <summary>Where the email dispatcher writes messages instead of sending them.</summary>
@@ -42,7 +45,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("RateLimiting__AuthPermitsPerMinute", "100000");
         Environment.SetEnvironmentVariable("Email__PickupDirectory", MailDirectory);
 
-        _factory = new ApiFactory(Workspaces);
+        _factory = new ApiFactory(Workspaces, Drive);
         await _factory.Services.MigrateDatabaseAsync();
     }
 
@@ -107,7 +110,7 @@ public sealed class ApiFixture : IAsyncLifetime
         return await action(scope.ServiceProvider);
     }
 
-    private sealed class ApiFactory(FakeWorkspaceAccess workspaces) : WebApplicationFactory<Program>
+    private sealed class ApiFactory(FakeWorkspaceAccess workspaces, FakeGoogleDrive drive) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -115,6 +118,7 @@ public sealed class ApiFixture : IAsyncLifetime
             builder.UseSetting("WhatsApp:AppSecret", WhatsAppSecret);
             builder.UseSetting("WhatsApp:VerifyToken", WhatsAppVerifyToken);
             builder.UseSetting("WhatsApp:Enabled", "true");
+            builder.UseSetting("Bluecoins:GoogleServiceAccount", FakeGoogleDrive.ServiceAccount);
 
             // Most tests create accounts freely; the invitation rule has its own unit test.
             builder.UseSetting("Auth:OpenRegistration", "true");
@@ -132,6 +136,7 @@ public sealed class ApiFixture : IAsyncLifetime
                 // The real module keeps answering; a membership a test declared by hand wins over it.
                 var real = services.Last(descriptor => descriptor.ServiceType == typeof(IWorkspaceAccess));
                 services.AddScoped<IWorkspaceAccess>(provider => new FallbackWorkspaceAccess(workspaces, (IWorkspaceAccess)real.ImplementationFactory!(provider)));
+                services.AddHttpClient(nameof(IBluecoinsDrive)).ConfigurePrimaryHttpMessageHandler(() => drive).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
                 services.AddHandlersFromAssembly(typeof(ApiFixture).Assembly);
             });
         }

@@ -4,6 +4,26 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.4.0] - 2027-01-01
+
+API, Worker y web. Trae las migraciones `AddBluecoinsSync` y `AddBluecoinsConnections`, que solo crean tablas. La API se despliega antes que la web.
+
+Para ofrecer la sincronización hay que poner `Bluecoins__GoogleServiceAccount` en el `.env` de la API y del Worker ([docs/devops/bluecoins-drive.md](docs/devops/bluecoins-drive.md)). Sin ella todo lo demás funciona igual.
+
+### Añadido
+
+- Sincronización de una copia de Bluecoins con el ledger, por la API: `POST W/bluecoins/preview`, `PUT W/bluecoins/mappings` y `POST W/bluecoins/sync`. Registra, edita, anula y restaura sin duplicar; lo dudoso espera a la persona ([integrations.md](docs/modules/integrations.md#bluecoins)).
+- **Integraciones → Sincronizar Bluecoins.** Cada persona la activa si quiere, conecta su carpeta de Google Drive y elige sus cuentas y categorías. Desde entonces el Worker trae lo nuevo cada 30 minutos, o al pulsar «Sincronizar ahora».
+- Categoría de avisos «Sincronización de Bluecoins», por bandeja y correo.
+- Un movimiento de Bluecoins dice de dónde viene y por qué no se edita en la web.
+- Claves opcionales `Bluecoins:CheckMinutes` (30) y `Bluecoins:StaleHours` (48).
+- Claves opcionales `Bluecoins:MaxRemovals` (20) y `Bluecoins:MaxRemovalPercent` (5): cuántos movimientos puede quitar una copia sin confirmarlo.
+
+### Corregido
+
+- Una transferencia con etiqueta en el CSV de Bluecoins hacía rechazar la importación entera. Ahora entra sin la etiqueta.
+- Crear lo mismo dos veces en el mismo instante responde 409 en lugar de un error 500.
+
 ## [1.3.2] - 2027-01-01
 
 Solo API y Worker; la web sigue en 1.3.0. No cambia nada para quien la usa. Lleva lo de la 1.2.0, la 1.3.0 y la 1.3.1, que no llegaron a desplegarse, incluida la migración `AddWeeklyAndSemiMonthlyRules`.

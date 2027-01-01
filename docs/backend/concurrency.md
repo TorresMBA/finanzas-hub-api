@@ -114,9 +114,10 @@ Comprobar «¿ya existe?» con `AnyAsync` y luego insertar **no es seguro** con 
 | Un aviso no se repite | `ix_notifications_user_id_dedupe_key` (parcial) |
 | Un aporte por operación del ledger | `ix_goal_contributions_ledger_operation_id` |
 | Una ocurrencia por regla y fecha | PK de `scheduling.occurrences` `(rule_id, scheduled_on)` |
+| Un movimiento de Bluecoins es una sola operación | `ix_bluecoins_links_owner_external_id` |
 | Un evento de WhatsApp se procesa una vez | `ix_received_webhook_events_provider_external_id` |
 
-Si violas uno, EF lanza `DbUpdateException` y la petición acaba en 500. Cuando la carrera sea plausible en uso normal, captura la violación (como hace `IdempotencyRace`) y devuelve un `Error.Conflict` con código propio.
+Si violas uno, el decorador de transacción revierte y responde 409 `concurrency_conflict`. Si la carrera es plausible en uso normal y la persona necesita saber qué pasó, captura la violación (como hace `IdempotencyRace`) y devuelve un `Error.Conflict` con código propio.
 
 ## 5. Colas sin envíos dobles
 

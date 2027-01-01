@@ -1,5 +1,6 @@
 using PersonalFinance.Infrastructure;
 using PersonalFinance.Infrastructure.Observability;
+using PersonalFinance.Worker.Jobs.Integrations;
 using PersonalFinance.Worker.Jobs.Notifications;
 using PersonalFinance.Worker.Jobs.Platform;
 using PersonalFinance.Worker.Jobs.Scheduling;
@@ -22,5 +23,6 @@ builder.Services.AddHostedService<SendEmailsJob>();
 builder.Services.AddHostedService<SendWhatsAppJob>();
 builder.Services.AddHostedService<PurgeNotificationHistoryJob>();
 builder.Services.AddHostedService<RunDueOccurrencesJob>();
+builder.Services.AddHostedService<SyncBluecoinsJob>();
 
 await builder.Build().RunAsync();

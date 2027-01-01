@@ -37,6 +37,64 @@
 
 **Exportación en CSV.** Se reconoce la cabecera en español (`Nombre`, `Gastos`, `Transferir`, `Balance inicial`), además de las dos en inglés. Las mitades de una transferencia se emparejan por fecha, nombre y monto, no por orden: Bluecoins omite las cuentas ocultas y deja mitades sueltas. Un gasto en dólares desde una cuenta en soles entra en soles, con el tipo de cambio del archivo, y el monto original queda en la nota.
 
-**Copia (`.fydb`).** `IBluecoinsBackups` la lee y devuelve sus cuentas, categorías y movimientos con el ID de Bluecoins. Aún no la usa nadie: es la primera fase de la sincronización, y el lector no toca el ledger. El formato y sus reglas están en el [ADR-025](../adr/ADR-025-sincronizar-bluecoins.md).
+**Copia (`.fydb`).** `IBluecoinsBackups` la lee y devuelve sus cuentas, categorías y movimientos con el ID de Bluecoins. El lector no toca el ledger. El formato y sus reglas están en el [ADR-025](../adr/ADR-025-sincronizar-bluecoins.md).
+
+### Sincronización con el ledger (1-ene-2027)
+
+Deja los libros de la persona como dice la copia, que llega de Google Drive (abajo) o se sube por la API. La copia no se guarda. Por la API admite hasta 8 MB; una real pesa menos de medio.
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST W/bluecoins/preview` | Qué cambiaría, qué espera y por qué, las cuentas y categorías con su sugerencia por nombre, y los saldos comparados. No escribe nada |
+| `PUT W/bluecoins/mappings` | Qué cuenta y qué categoría propias es cada una de Bluecoins. Se elige una vez; las que no se nombran quedan igual. Con `create` abre la cuenta (banco, efectivo o billetera) o crea la categoría |
+| `POST W/bluecoins/sync?copiedAt=&matches=&confirmedRemovals=` | Aplica la copia. Exige `Idempotency-Key` |
+
+Las tablas son `bluecoins_syncs` (una por persona y libro, con sus equivalencias) y `bluecoins_links` (qué operación es cada movimiento, con la huella de lo último que se escribió). Los ID son los de Bluecoins, no los nombres. `BluecoinsPlanner` decide y no escribe: la vista previa y la sincronización usan las mismas reglas.
+
+| En la copia | En FinanzasHub |
+|---|---|
+| Movimiento nuevo | Se registra |
+| El mismo, sin cambios | Nada |
+| Editado | Cambia la misma operación, con antes y después en la auditoría |
+| Eliminado | Se anula con el motivo «Eliminado en Bluecoins» |
+| Eliminado y otra vez vigente | Se restaura la misma operación |
+| Cambia entre gasto o ingreso y transferencia | Se anula la anterior y se registra otra |
+| Ya no aparece | No se anula: queda marcado y se avisa |
+| Parecido a uno registrado aquí de otra forma | Espera. `matches=link` los une, `register` lo registra aparte |
+| Sin equivalencia, en otra moneda o ilegible | Espera con su motivo y no frena a los demás |
+
+**Protecciones**
+
+- Una copia más antigua que la última se rechaza (`bluecoins.copy_older`), y una con fecha futura también.
+- Dos sincronizaciones a la vez se turnan con `IRowLock` sobre la fila de `bluecoins_syncs`.
+- Si entre anulados y desaparecidos se pasa de 20 movimientos o del 5 % de los enlazados, no se escribe nada (`bluecoins.too_many_removals`) hasta repetir con `confirmedRemovals` igual a ese número. Los límites se cambian en la [configuración](../devops/configuration.md).
+- Un movimiento sincronizado no se edita ni se anula aquí: se corrige en Bluecoins.
+- Lo que mueve una meta o una inversión, lo que se pagó con una meta y lo que sostiene un gasto compartido no se une ni se registra dos veces: espera con `usedElsewhere`.
+- La auditoría guarda recuentos de cada sincronización, y los logs no llevan el contenido de los movimientos.
+
+**Saldos comparados.** Por cuenta: `Bluecoins − FinanzasHub = por traer − solo aquí`. `unexplained` debe ser siempre cero: si no lo es, un movimiento que consta al día no vale lo mismo en los dos sitios.
+
+**Avisos.** Un movimiento nuevo de los últimos 7 días avisa como cualquiera: presupuesto o movimiento grande. La primera sincronización, lo antiguo, lo editado y lo anulado no avisan.
+
+**Límites de hoy.** Las cuentas de una meta o de una inversión no se pueden elegir. Una cuenta con saldo inicial propio no recibe el de Bluecoins: espera con `openingBalanceExists`.
+
+### Google Drive (1-ene-2027)
+
+Cada persona lo activa en `/integrations`; está apagado por defecto. Cómo se configura y se conecta: [bluecoins-drive.md](../devops/bluecoins-drive.md).
+
+| Endpoint (`W/bluecoins/connection`) | Qué hace |
+|---|---|
+| `GET` | Estado: carpeta, código, última copia, última sincronización y lo que espera |
+| `PUT` | Guarda la carpeta. Una distinta vuelve a empezar: nuevo código y nueva confirmación |
+| `POST /verify` | Busca dentro la carpeta con el código |
+| `PATCH` | Enciende o apaga |
+| `GET /preview` | Descarga la copia, dice qué cambiaría y la olvida |
+| `POST /sync` | Deja pedida la sincronización y responde 202; la hace el Worker. La primera vez es también la confirmación para seguir solo |
+
+- **La carpeta es de quien la conecta.** Conocer su enlace no basta: hay que crear dentro una carpeta con un código que solo ve esa persona, y un lector no puede.
+- `SyncBluecoinsJob` mira cada minuto a quién le toca: cada 30 minutos, o enseguida si lo pidió. Actúa como cada persona, sin saltarse el filtro de dueño, y el fallo de una no detiene a las demás. Solo llama a Google por quien lo tiene encendido y confirmado.
+- Una copia igual a la anterior (mismo `md5Checksum`) no se descarga. Si Google falla, se reintenta a los 5 minutos y lo pedido sigue pedido.
+- Avisos con la categoría `Sync`, una vez por copia: pide confirmación, no se puede abrir la carpeta, copia ilegible o 48 horas sin una nueva.
+- La tabla es `bluecoins_connections`, una por persona y libro. `GoogleBluecoinsDrive` habla con Google sin su SDK, con permiso de solo lectura.
 
 Desde la fase 12 también se sube un **Excel (.xlsx)** de banco (formato `Xlsx`): su primera hoja se lee con `ISpreadsheets` y pasa por el mismo lector que la tabla de un CSV.
