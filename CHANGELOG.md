@@ -4,6 +4,8 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.4.0] - 2027-01-01
+
 API, Worker y web. Trae las migraciones `AddBluecoinsSync` y `AddBluecoinsConnections`, que solo crean tablas. La API se despliega antes que la web.
 
 Para ofrecer la sincronización hay que poner `Bluecoins__GoogleServiceAccount` en el `.env` de la API y del Worker ([docs/devops/bluecoins-drive.md](docs/devops/bluecoins-drive.md)). Sin ella todo lo demás funciona igual.
