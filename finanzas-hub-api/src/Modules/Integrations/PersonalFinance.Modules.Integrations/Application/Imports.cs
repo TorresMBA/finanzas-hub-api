@@ -36,7 +36,7 @@ internal sealed class GetImportHandler(ImportReader reader) : IQueryHandler<GetI
 /// Reads a file and leaves its lines waiting for review. Nothing enters the ledger here. The content of the
 /// file is never logged nor kept: only its lines, and a hash to recognise it.
 /// </summary>
-/// <param name="AccountId">Where a bank statement goes. A Bluecoins export brings its own accounts.</param>
+/// <param name="AccountId">Where a bank statement goes. A Bluecoins export and the template bring their own accounts.</param>
 public sealed record UploadImportCommand(string? FileName, byte[] Content, Guid? AccountId) : ICommand<ImportDetailResponse>;
 
 internal sealed class UploadImportHandler(IIntegrationsDb db, ImportReader reader, ICategoryDirectory categories, ISpreadsheets spreadsheets, IAuditLog audit, IClock clock)
@@ -54,16 +54,13 @@ internal sealed class UploadImportHandler(IIntegrationsDb db, ImportReader reade
             return Error.Validation("imports.file_size_invalid", $"The file must have something in it and at most {ImportSession.MaxFileBytes / (1024 * 1024)} MB.");
         }
 
-        var workbook = ISpreadsheets.IsWorkbook(command.Content);
-        var text = workbook ? AsTable(spreadsheets.ReadFirstSheet(command.Content)) : Decode(command.Content);
-        var parsed = text is null ? (Result<ParsedFile>)ImportFileReader.NotRecognized : ImportFileReader.Read(text);
+        var parsed = Parse(command.Content);
         if (parsed.IsFailure)
         {
             return parsed.Error;
         }
 
-        // A bank statement saved as an Excel workbook is read as the same table.
-        var (format, rows) = (workbook && parsed.Value.Format == ImportFormat.Csv ? ImportFormat.Xlsx : parsed.Value.Format, parsed.Value.Rows);
+        var (format, rows) = (parsed.Value.Format, parsed.Value.Rows);
         if (rows.Count is 0 or > ImportSession.MaxRows)
         {
             return Error.Validation("imports.row_count_invalid", $"The file must have between 1 and {ImportSession.MaxRows} movements. Split a longer one by year.");
@@ -77,44 +74,17 @@ internal sealed class UploadImportHandler(IIntegrationsDb db, ImportReader reade
         }
 
         var accounts = await reader.AccountsAsync(cancellationToken);
-        var session = ImportSession.Start(workspaceId, userId, format, command.FileName, hash, rows.Count, clock.UtcNow);
-        if (format == ImportFormat.Bluecoins)
-        {
-            var fallback = reader.BaseCurrency ?? "PEN";
-            foreach (var name in rows.SelectMany(row => new[] { row.Account, row.CounterAccount ?? string.Empty }).Where(name => name.Length > 0)
-                         .Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                var currency = rows.Where(row => row.Currency is not null && Same(row.Account, name)).GroupBy(row => row.Currency!)
-                    .OrderByDescending(group => group.Count()).Select(group => group.Key).FirstOrDefault();
-                var match = accounts.FirstOrDefault(account => TextKey.Of(account.Name) == TextKey.Of(name));
-                session.AddAccount(name, match?.Currency ?? currency ?? fallback, match?.Id);
-            }
-        }
-        else
-        {
-            if (command.AccountId is not { } accountId)
-            {
-                return Error.Validation("imports.account_required", "Choose the account this statement is of.");
-            }
-
-            if (accounts.FirstOrDefault(account => account.Id == accountId) is not { } account)
-            {
-                return ImportErrors.AccountNotFound;
-            }
-
-            session.AddAccount(string.Empty, account.Currency, account.Id);
-        }
-
         var known = await categories.ListAsync(cancellationToken);
-        foreach (var key in rows.Where(row => row.Kind is ImportKind.Income or ImportKind.Expense)
-                     .Select(row => (IsIncome: row.Kind == ImportKind.Income, Group: TextKey.Of(row.CategoryGroup), Name: TextKey.Of(row.Category))).Distinct())
+        var choices = new TemplateChoices(accounts, known);
+        rows = format == ImportFormat.Template ? choices.Resolve(rows) : rows;
+        var session = ImportSession.Start(workspaceId, userId, format, command.FileName, hash, rows.Count, clock.UtcNow);
+        var placed = AddAccounts(session, rows, accounts, choices, command.AccountId);
+        if (placed.IsFailure)
         {
-            var sample = rows.First(row => row.Kind is ImportKind.Income or ImportKind.Expense && (row.Kind == ImportKind.Income) == key.IsIncome
-                && TextKey.Of(row.CategoryGroup) == key.Group && TextKey.Of(row.Category) == key.Name);
-            var match = Match(known, key.IsIncome, key.Group, key.Name);
-            session.AddCategory(key.IsIncome, sample.CategoryGroup, sample.Category, match, match is null && key.Name.Length > 0);
+            return placed.Error;
         }
 
+        AddCategories(session, rows, known, choices);
         var records = rows.Select(row => ImportRecord.From(session, row)).ToList();
         await ApplyRulesAsync(db, records, known, cancellationToken);
         await reader.MarkDuplicatesAsync(session, records, cancellationToken);
@@ -127,6 +97,89 @@ internal sealed class UploadImportHandler(IIntegrationsDb db, ImportReader reade
             After = new { session.FileName, Format = format.ToString(), Lines = rows.Count, Invalid = rows.Count(row => row.Error is not null) }
         });
         return await reader.DescribeAsync(session, records, null, 0, cancellationToken);
+    }
+
+    private Result<ParsedFile> Parse(byte[] content)
+    {
+        if (!ISpreadsheets.IsWorkbook(content))
+        {
+            return ImportFileReader.Read(Decode(content));
+        }
+
+        if (spreadsheets.ReadFirstSheet(content) is not { } sheet)
+        {
+            return ImportFileReader.NotRecognized;
+        }
+
+        // The template is read from its cells, so each row keeps the number it has in Excel.
+        if (ImportFileReader.ReadTemplate(sheet) is { } filled)
+        {
+            return new ParsedFile(ImportFormat.Template, filled);
+        }
+
+        // A bank statement saved as an Excel workbook is read as the same table.
+        var table = ImportFileReader.Read(AsTable(sheet));
+        return table.IsSuccess && table.Value.Format == ImportFormat.Csv ? table.Value with { Format = ImportFormat.Xlsx } : table;
+    }
+
+    /// <summary>Notes the accounts the file names, or the one a bank statement is of.</summary>
+    private Result AddAccounts(ImportSession session, IReadOnlyList<ParsedRow> rows, IReadOnlyList<LedgerAccountBalance> accounts, TemplateChoices choices, Guid? statementOf)
+    {
+        switch (session.Format)
+        {
+            case ImportFormat.Bluecoins:
+                AddBluecoinsAccounts(session, rows, accounts);
+                return Result.Success();
+            case ImportFormat.Template:
+                foreach (var account in rows.Where(row => row.Error is null).SelectMany(row => new[] { row.Account, row.CounterAccount }).OfType<string>()
+                             .Distinct(StringComparer.OrdinalIgnoreCase).Select(name => choices.AccountOf(name)!))
+                {
+                    session.AddAccount(account.Name, account.Currency, account.Id);
+                }
+
+                return Result.Success();
+        }
+
+        if (statementOf is null)
+        {
+            return Error.Validation("imports.account_required", "Choose the account this statement is of.");
+        }
+
+        if (accounts.FirstOrDefault(account => account.Id == statementOf) is not { } statement)
+        {
+            return ImportErrors.AccountNotFound;
+        }
+
+        session.AddAccount(string.Empty, statement.Currency, statement.Id);
+        return Result.Success();
+    }
+
+    private static void AddCategories(ImportSession session, IReadOnlyList<ParsedRow> rows, IReadOnlyList<CategoryInfo> known, TemplateChoices choices)
+    {
+        var isTemplate = session.Format == ImportFormat.Template;
+
+        // A row of the template with an error keeps the names as they were written, so it is no sample of a category.
+        var classifiable = rows.Where(row => row.Kind is ImportKind.Income or ImportKind.Expense && (!isTemplate || row.Error is null)).ToList();
+        foreach (var key in classifiable.Select(row => (IsIncome: row.Kind == ImportKind.Income, Group: TextKey.Of(row.CategoryGroup), Name: TextKey.Of(row.Category))).Distinct())
+        {
+            var sample = classifiable.First(row => (row.Kind == ImportKind.Income) == key.IsIncome
+                && TextKey.Of(row.CategoryGroup) == key.Group && TextKey.Of(row.Category) == key.Name);
+            var match = isTemplate ? choices.CategoryOf(key.IsIncome, sample.Category) : Match(known, key.IsIncome, key.Group, key.Name);
+            session.AddCategory(key.IsIncome, sample.CategoryGroup, sample.Category, match, match is null && key.Name.Length > 0);
+        }
+    }
+
+    private void AddBluecoinsAccounts(ImportSession session, IReadOnlyList<ParsedRow> rows, IReadOnlyList<LedgerAccountBalance> accounts)
+    {
+        var fallback = reader.BaseCurrency ?? "PEN";
+        foreach (var name in rows.SelectMany(row => new[] { row.Account, row.CounterAccount ?? string.Empty }).Where(name => name.Length > 0)
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var currency = rows.Where(row => row.Currency is not null && Same(row.Account, name)).GroupBy(row => row.Currency!)
+                .OrderByDescending(group => group.Count()).Select(group => group.Key).FirstOrDefault();
+            var match = accounts.FirstOrDefault(account => TextKey.Of(account.Name) == TextKey.Of(name));
+            session.AddAccount(name, match?.Currency ?? currency ?? fallback, match?.Id);
+        }
     }
 
     /// <summary>
@@ -175,11 +228,9 @@ internal sealed class UploadImportHandler(IIntegrationsDb db, ImportReader reade
 
     private static bool Same(string? one, string? other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The first sheet of a workbook as the text of a table, so it is read by the same rules as a CSV. Null when it is not a workbook.</summary>
-    private static string? AsTable(IReadOnlyList<IReadOnlyList<string>>? sheet) =>
-        sheet is null
-            ? null
-            : string.Join('\n', sheet.Select(row => string.Join(',', row.Select(cell => $"\"{cell.Replace("\"", "\"\"")}\""))));
+    /// <summary>The first sheet of a workbook as the text of a table, so it is read by the same rules as a CSV.</summary>
+    private static string AsTable(IReadOnlyList<IReadOnlyList<string>> sheet) =>
+        string.Join('\n', sheet.Select(row => string.Join(',', row.Select(cell => $"\"{cell.Replace("\"", "\"\"")}\""))));
 
     /// <summary>Apps export in UTF-8 or UTF-16; banks, often in the code page of Windows. A file that is not valid UTF-8 is read as the latter.</summary>
     private static string Decode(byte[] content)

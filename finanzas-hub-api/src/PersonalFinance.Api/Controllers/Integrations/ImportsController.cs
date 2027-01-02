@@ -48,8 +48,8 @@ public sealed class SaveCategorizationRuleRequest
 }
 
 /// <summary>
-/// Files of movements the signed-in person imports into their own ledger: a bank statement (CSV or OFX) or
-/// the export of Bluecoins. Nobody else's imports are reachable from here.
+/// Files of movements the signed-in person imports into their own ledger: a bank statement (CSV or OFX),
+/// the export of Bluecoins or the template of this application. Nobody else's imports are reachable from here.
 /// </summary>
 [Tags("Imports")]
 [Route("api/v1/workspaces/{workspaceId:guid}")]
@@ -65,11 +65,21 @@ public sealed class ImportsController : ApiControllerBase
         ToActionResult(await handler.HandleAsync(new ListImportsQuery(), cancellationToken), Ok);
 
     /// <summary>
+    /// An Excel workbook to fill in and upload: one movement per row, with the accounts and categories the person has
+    /// today in drop-down lists.
+    /// </summary>
+    [HttpGet("imports/template", Name = "GetImportTemplate")]
+    [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, ImportTemplateResponse.ContentType)]
+    public async Task<IActionResult> Template(
+        Guid workspaceId, [FromServices] IQueryHandler<GetImportTemplateQuery, ImportTemplateResponse> handler, CancellationToken cancellationToken) =>
+        ToActionResult(await handler.HandleAsync(new GetImportTemplateQuery(), cancellationToken), file => File(file.Content, ImportTemplateResponse.ContentType, file.FileName));
+
+    /// <summary>
     /// Reads a file and leaves its lines waiting for review; nothing enters the ledger yet. The body is the file
-    /// itself, at most 10 MB. An OFX statement, a Bluecoins export and a table from a bank are told apart by their content.
+    /// itself, at most 10 MB. An OFX statement, a Bluecoins export, a table from a bank and the filled template are told apart by their content.
     /// </summary>
     /// <param name="fileName">The name of the file, to recognise the import later.</param>
-    /// <param name="accountId">The account a bank statement is of. A Bluecoins export brings its own accounts.</param>
+    /// <param name="accountId">The account a bank statement is of. A Bluecoins export and the template bring their own accounts.</param>
     [HttpPost("imports", Name = "UploadImport")]
     [Consumes("application/octet-stream", "text/csv", "text/plain")]
     [RequestSizeLimit(ImportSession.MaxFileBytes + 1024)]

@@ -17,7 +17,10 @@ public enum ImportFormat
     Ofx,
 
     /// <summary>A bank statement as an Excel workbook: its first sheet is read like a CSV table.</summary>
-    Xlsx
+    Xlsx,
+
+    /// <summary>The template of this application, filled in by the person with their own accounts and categories.</summary>
+    Template
 }
 
 public enum ImportKind
@@ -76,6 +79,12 @@ public static partial class ImportFileReader
         if (table.Count < 2)
         {
             return NotRecognized;
+        }
+
+        // Before Bluecoins: the template has its columns too, and one more that it never has.
+        if (ReadTemplate(table) is { } template)
+        {
+            return new ParsedFile(ImportFormat.Template, template);
         }
 
         var header = table[0].Select(HeaderKey).ToList();

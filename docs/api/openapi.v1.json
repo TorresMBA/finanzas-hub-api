@@ -7801,6 +7801,57 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/imports/template": {
+      "get": {
+        "tags": [
+          "Imports"
+        ],
+        "operationId": "GetImportTemplate",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContentResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/imports/{importId}": {
       "get": {
         "tags": [
@@ -16018,7 +16069,8 @@
           "csv",
           "bluecoins",
           "ofx",
-          "xlsx"
+          "xlsx",
+          "template"
         ]
       },
       "ImportKind": {

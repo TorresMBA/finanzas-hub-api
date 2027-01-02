@@ -67,7 +67,7 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 
 <!-- generated:start -->
 
-> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270101225020_AddBluecoinsWriting`.
+> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270102021304_ImportTemplate`.
 
 **53 tablas** en 12 esquemas, **64 índices** secundarios, **29 claves foráneas** y **55 restricciones CHECK**.
 
@@ -1915,7 +1915,7 @@ A file of movements a person uploaded, from the moment it is read until its move
 
 | Restricción CHECK | Condición |
 |---|---|
-| `ck_import_sessions_format` | `format IN ('Csv', 'Bluecoins', 'Ofx', 'Xlsx')` |
+| `ck_import_sessions_format` | `format IN ('Csv', 'Bluecoins', 'Ofx', 'Xlsx', 'Template')` |
 | `ck_import_sessions_status` | `status IN ('Review', 'Committed')` |
 
 #### `integrations.bluecoins_accounts`

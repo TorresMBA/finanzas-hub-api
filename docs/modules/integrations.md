@@ -25,13 +25,29 @@
 | | |
 |---|---|
 | Proyecto | `Modules/Integrations`. Depende de `Ledger.Contracts` (`ILedgerImport`, `ILedgerQueries`) y `Categories.Contracts` (`ICategoryDirectory`, `ICategoryLookup`) |
-| Lectura | `ImportFileReader`: OFX, Bluecoins (cabecera de exportar o de la plantilla numerada) y tabla de banco. Las líneas ilegibles quedan con su motivo |
+| Lectura | `ImportFileReader`: la plantilla propia, OFX, Bluecoins (cabecera de exportar o de la plantilla numerada) y tabla de banco. Las líneas ilegibles quedan con su motivo |
 | Sesión | `ImportSession` con sus cuentas (`ImportAccount`) y categorías (`ImportCategory`) del archivo; `ImportRecord` es staging en tabla aparte, borrado en cascada al descartar |
 | Estado de una línea | Se calcula al leer, no se guarda: inválida, ya registrada, excluida, sin cuenta, otra moneda, sin categoría, lista o importada |
 | Duplicados | Contra `ILedgerImport.GetEntryKeysAsync`; se recalculan al cambiar una cuenta y al confirmar |
 | Límites | 10 MB, 10 000 líneas; el contenido del archivo no se registra en logs ni se guarda, solo su SHA-256 |
 | API | `W/imports` (subida con el archivo como cuerpo, detalle paginado, `accounts/{id}`, `categories/{id}`, `records/{id}`, `commit`, descartar) y `W/categorization-rules` |
 | Pantalla | `/integrations`: subida, historial, reglas y la revisión |
+
+## Plantilla propia (1-ene-2027)
+
+`GET W/imports/template` devuelve un Excel hecho al momento, con las cuentas y categorías en uso de la persona. Al subirlo sigue el camino de cualquier importación: revisar y confirmar.
+
+| | |
+|---|---|
+| Columnas | Fecha, Tipo, Nombre, Importe, Categoría, Cuenta, Cuenta destino, Nota y Etiquetas. Están en `ImportTemplate`, que comparten quien la escribe y quien la lee |
+| Listas | Tipo, Categoría, Cuenta y Cuenta destino. La de categorías depende del tipo de la fila. Las opciones van en una hoja oculta, `Listas` |
+| Cómo se reconoce | Por sus columnas, entre ellas «Cuenta destino», que no tiene ningún otro formato. Se mira antes que Bluecoins |
+| Cuentas y categorías | Se buscan por nombre y no se crean: la fila que nombra una que no existe o está archivada queda inválida con su motivo |
+| Transferencia | Una sola fila, entre cuentas de la misma moneda |
+| Sin categoría | Se usan las reglas; si ninguna coincide, se elige al revisar |
+| Subirla otra vez | Lo que ya está en las cuentas queda como ya registrado, igual que en los demás formatos |
+
+Lo importado, con cualquier formato, no se envía a Bluecoins.
 
 ## Bluecoins
 
