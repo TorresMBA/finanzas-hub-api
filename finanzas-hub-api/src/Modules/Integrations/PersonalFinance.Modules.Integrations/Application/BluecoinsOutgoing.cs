@@ -32,16 +32,18 @@ public enum BluecoinsOutgoingState
 /// <summary>What was registered here and has to reach Bluecoins, and what became of what was sent.</summary>
 internal sealed class BluecoinsOutgoing(IIntegrationsDb db, ILedgerSync ledger, IBook book, IClock clock)
 {
-    /// <summary>What was registered by hand since writing was turned on, together with what was already taken and waits to be sent again.</summary>
+    /// <summary>What was registered by hand, or brought in the template to be sent, since writing was turned on, together with what was already taken and waits to be sent again.</summary>
     public async Task<IReadOnlyList<LedgerOutgoingMovement>> RegisteredAsync(
         DateTimeOffset since, IReadOnlyCollection<BluecoinsLink> awaiting, CancellationToken cancellationToken)
     {
         var taken = awaiting.Select(link => link.OperationId).ToList();
         var movements = await ledger.GetOutgoingAsync(since, taken, cancellationToken);
 
-        // What came from a file may have come from Bluecoins. Only what the person registered goes there.
+        // What came from a file may have come from Bluecoins. Of those, only the ones the person asked to send go there.
         var ids = movements.Select(movement => (Guid?)movement.OperationId).ToList();
-        var imported = await db.ImportRecords.AsNoTracking().Where(record => ids.Contains(record.OperationId)).Select(record => record.OperationId!.Value).ToListAsync(cancellationToken);
+        var imported = await db.ImportRecords.AsNoTracking().Where(record => ids.Contains(record.OperationId)
+                && !db.ImportSessions.Any(session => session.Id == record.SessionId && session.SendsToBluecoins))
+            .Select(record => record.OperationId!.Value).ToListAsync(cancellationToken);
         return movements.Where(movement => !imported.Contains(movement.OperationId)).ToList();
     }
 

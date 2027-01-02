@@ -1214,6 +1214,10 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("record_count");
 
+                    b.Property<bool>("SendsToBluecoins")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sends_to_bluecoins");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)

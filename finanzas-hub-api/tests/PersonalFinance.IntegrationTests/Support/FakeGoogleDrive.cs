@@ -64,6 +64,13 @@ public sealed partial class FakeGoogleDrive : HttpMessageHandler
         return (files.Single(entry => entry.Name == CopyName).Content!, files.Single(entry => entry.Name == TrackerName).Content!);
     }
 
+    /// <summary>Minutes go by without anyone touching the files.</summary>
+    public void Age(string folderId)
+    {
+        var id = SyncOf(folderId);
+        _folders[id] = _folders[id].ConvertAll(entry => entry with { ModifiedAt = entry.ModifiedAt.AddMinutes(-10) });
+    }
+
     private string SyncOf(string folderId) => _folders[folderId].Find(entry => entry.Name == "QuickSync")!.Id;
 
     public void CreateFolder(string folderId, string name) => _folders[folderId].Add(new Entry($"sub-{Guid.NewGuid():N}", name, null, DateTimeOffset.UtcNow));

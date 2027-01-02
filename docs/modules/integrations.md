@@ -47,7 +47,14 @@
 | Sin categoría | Se usan las reglas; si ninguna coincide, se elige al revisar |
 | Subirla otra vez | Lo que ya está en las cuentas queda como ya registrado, igual que en los demás formatos |
 
-Lo importado, con cualquier formato, no se envía a Bluecoins.
+### Enviar también a Bluecoins lo que trae la plantilla
+
+Al revisar aparece la opción «Enviar también a Bluecoins», apagada en cada importación. Solo sale con la plantilla y con el envío encendido ([ADR-026](../adr/ADR-026-escribir-en-bluecoins.md)).
+
+- Antes de confirmar dice cuántos irán, cuántos esperan a su fecha y cuáles no van, con el motivo y su línea (`bluecoins` en el detalle de la importación).
+- `POST W/imports/{id}/commit?sendToBluecoins=true` lo guarda en `ImportSession.SendsToBluecoins`. Desde ahí siguen las mismas reglas que lo registrado a mano.
+- Adelanta la siguiente revisión de la carpeta, sin esperar a que toque. Si una copia sale llena (`Bluecoins:MaxWrites`), el resto sale unos tres minutos después.
+- Un extracto de banco, un OFX o una exportación de Bluecoins nunca se envían: el celular puede tener ya esos movimientos.
 
 ## Bluecoins
 
@@ -126,7 +133,7 @@ Apagado por defecto. Por qué y cómo se escribe: [ADR-026](../adr/ADR-026-escri
 - Después de traer, el job hace cuatro pasos, cada uno en su propio ámbito: descargar (`DraftBluecoinsCopy`), preparar y guardar los ID (`PackBluecoinsCopy`), subir (`SendBluecoinsParcel`) y anotar (`RecordBluecoinsWrite`). Ninguna transacción espera a Google.
 - El ledger dice qué se registró con `ILedgerSync.GetOutgoingAsync`. Al prepararlo pasa a ser de Bluecoins, así que deja de editarse aquí. Si se apaga sin haber salido, vuelve a ser de la persona (`Releases`).
 - `bluecoins_links.is_awaiting` marca lo que el celular aún no confirmó y `sent_at`, lo que ya está en la nube. Una copia del celular que lo trae lo confirma; una que no lo trae hace que se envíe otra vez, con el mismo ID.
-- No se envía lo importado de un archivo, lo de fecha futura ni lo que se parece a un movimiento que espera a la persona.
+- No se envía lo importado de un archivo, salvo el de la plantilla cuando la persona lo pide, lo de fecha futura ni lo que se parece a un movimiento que espera a la persona.
 - Las copias guardadas están en `bluecoins_originals`, privadas de cada persona.
 
 Desde la fase 12 también se sube un **Excel (.xlsx)** de banco (formato `Xlsx`): su primera hoja se lee con `ISpreadsheets` y pasa por el mismo lector que la tabla de un CSV.

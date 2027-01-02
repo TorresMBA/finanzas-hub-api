@@ -194,7 +194,8 @@ internal sealed class DraftBluecoinsCopyHandler(
 }
 
 /// <summary>A new copy ready to be left in the cloud, and the links of what it carries.</summary>
-public sealed record BluecoinsParcel(BluecoinsDriveTarget Target, string FolderId, BluecoinsNewCopy Copy, IReadOnlyList<Guid> LinkIds);
+/// <param name="IsFull">It carries as many as one copy takes: there may be more.</param>
+public sealed record BluecoinsParcel(BluecoinsDriveTarget Target, string FolderId, BluecoinsNewCopy Copy, IReadOnlyList<Guid> LinkIds, bool IsFull);
 
 /// <summary>
 /// Gives each movement the id it will have in Bluecoins and makes the copy that carries them. The ids are kept before
@@ -280,7 +281,7 @@ internal sealed class PackBluecoinsCopyHandler(
         {
             OwnerUserId = connection.OwnerUserId, After = new { New = taken.Count, Again = again.Count }
         });
-        return new BluecoinsParcel(draft.Target, draft.FolderId, written.Value, [.. again.Select(packed => packed.LinkId!.Value), .. made.Select(link => link.Id)]);
+        return new BluecoinsParcel(draft.Target, draft.FolderId, written.Value, [.. again.Select(packed => packed.LinkId!.Value), .. made.Select(link => link.Id)], again.Count + taken.Count == limits.MaxMovements);
     }
 
     /// <summary>What each new movement is in the copy just made, as it will be found when it comes back. Fewer than asked if one does not say what was meant.</summary>
@@ -412,7 +413,7 @@ internal sealed class RecordBluecoinsWriteHandler(IIntegrationsDb db, BluecoinsC
         }
 
         var outcome = command.Left is null ? OutcomeOf(command.Error) : BluecoinsWrite.Written;
-        connection.NoteWrite(outcome, command.Left, clock.UtcNow);
+        connection.NoteWrite(outcome, command.Left, command.Parcel?.IsFull == true, clock.UtcNow);
         if (command is { Left: not null, Parcel.LinkIds: { } carried })
         {
             var links = await db.BluecoinsLinks.Where(link => carried.Contains(link.Id)).ToListAsync(cancellationToken);

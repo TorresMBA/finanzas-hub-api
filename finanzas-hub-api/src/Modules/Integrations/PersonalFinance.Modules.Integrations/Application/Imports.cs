@@ -390,9 +390,10 @@ internal sealed class ReapplyImportRulesHandler(IIntegrationsDb db, ImportReader
 /// Registers in the ledger every line that is ready, opening the accounts and creating the categories the
 /// person asked for. All of it or nothing. An import is confirmed once.
 /// </summary>
-public sealed record CommitImportCommand(Guid ImportId, string IdempotencyKey) : ICommand<ImportDetailResponse>, IIdempotentCommand;
+/// <param name="SendToBluecoins">Also writes them in Bluecoins, like what is registered by hand. Only for the template.</param>
+public sealed record CommitImportCommand(Guid ImportId, bool SendToBluecoins, string IdempotencyKey) : ICommand<ImportDetailResponse>, IIdempotentCommand;
 
-internal sealed class CommitImportHandler(ImportReader reader, ILedgerImport ledger, ICategoryDirectory categories, IAuditLog audit, IClock clock)
+internal sealed class CommitImportHandler(ImportReader reader, ImportSending sending, ILedgerImport ledger, ICategoryDirectory categories, IAuditLog audit, IClock clock)
     : ICommandHandler<CommitImportCommand, ImportDetailResponse>
 {
     public async Task<Result<ImportDetailResponse>> HandleAsync(CommitImportCommand command, CancellationToken cancellationToken)
@@ -405,6 +406,15 @@ internal sealed class CommitImportHandler(ImportReader reader, ILedgerImport led
         if (session.Status == ImportStatus.Committed)
         {
             return ImportSession.AlreadyCommitted;
+        }
+
+        if (command.SendToBluecoins)
+        {
+            var asked = await sending.AskAsync(session, cancellationToken);
+            if (asked.IsFailure)
+            {
+                return asked.Error;
+            }
         }
 
         // The ledger may have changed since the file was read: another import, or the same movements typed by hand.
@@ -440,33 +450,20 @@ internal sealed class CommitImportHandler(ImportReader reader, ILedgerImport led
         var items = new List<LedgerImportItem>(ready.Count);
         foreach (var record in ready)
         {
-            Guid? categoryId = null;
-            if (record.Kind is ImportKind.Income or ImportKind.Expense)
+            var mapping = ImportSending.CategoryOf(session, record);
+            if (mapping is { Create: true })
             {
-                var isIncome = record.Kind == ImportKind.Income;
-                categoryId = record.CategoryId;
-                if (categoryId is null && session.CategoryOf(isIncome, record.SourceCategoryGroup, record.SourceCategory) is { } mapping)
+                var created = await categories.EnsureAsync(
+                    mapping.IsIncome ? CategoryUse.Income : CategoryUse.Expense, mapping.SourceName, mapping.SourceGroup.Length > 0 ? mapping.SourceGroup : null, cancellationToken);
+                if (created.IsFailure)
                 {
-                    if (mapping.Create)
-                    {
-                        var created = await categories.EnsureAsync(
-                            isIncome ? CategoryUse.Income : CategoryUse.Expense, mapping.SourceName, mapping.SourceGroup.Length > 0 ? mapping.SourceGroup : null, cancellationToken);
-                        if (created.IsFailure)
-                        {
-                            return created.Error;
-                        }
-
-                        mapping.Created(created.Value);
-                    }
-
-                    categoryId = mapping.CategoryId;
+                    return created.Error;
                 }
+
+                mapping.Created(created.Value);
             }
 
-            items.Add(new LedgerImportItem(
-                Enum.Parse<LedgerImportKind>(record.Kind.ToString()), session.AccountOf(record.SourceAccount)!.AccountId!.Value, record.Amount, record.OccurredOn!.Value,
-                record.Description, record.Note, categoryId, record.Kind == ImportKind.Transfer ? session.AccountOf(record.SourceCounterAccount)!.AccountId : null,
-                record.CounterAmount, record.Labels.Split(',', StringSplitOptions.RemoveEmptyEntries)));
+            items.Add(ImportSending.ItemOf(session, record, mapping?.CategoryId));
         }
 
         var outcome = await ledger.PostAsync(items, cancellationToken);
@@ -481,7 +478,7 @@ internal sealed class CommitImportHandler(ImportReader reader, ILedgerImport led
             record.Imported(operationId);
         }
 
-        var committed = session.Commit(ready.Count, clock.UtcNow);
+        var committed = session.Commit(ready.Count, command.SendToBluecoins, clock.UtcNow);
         if (committed.IsFailure)
         {
             return committed.Error;
@@ -493,7 +490,7 @@ internal sealed class CommitImportHandler(ImportReader reader, ILedgerImport led
         audit.Record(new AuditEntry("integrations", "imports.committed", "import", session.Id)
         {
             OwnerUserId = session.OwnerUserId,
-            After = new { session.FileName, Imported = ready.Count, Total = records.Count }
+            After = new { session.FileName, Imported = ready.Count, Total = records.Count, command.SendToBluecoins }
         });
         return await reader.DescribeAsync(session, records, null, 0, cancellationToken);
     }

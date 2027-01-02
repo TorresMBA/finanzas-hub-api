@@ -150,13 +150,14 @@ public sealed class ImportsController : ApiControllerBase
     /// Registers in the ledger every line that is ready, all of them or none. Lines that still need an account or
     /// a category stop it; duplicates and excluded lines stay out. An import is confirmed once.
     /// </summary>
+    /// <param name="sendToBluecoins">Also sends them to Bluecoins. Only for the template, and with sending turned on.</param>
     [HttpPost("imports/{importId:guid}/commit", Name = "CommitImport")]
     [ProducesResponseType<ImportDetailResponse>(StatusCodes.Status200OK)]
     [Problem(StatusCodes.Status400BadRequest)]
     [Problem(StatusCodes.Status409Conflict)]
     [Problem(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Commit(
-        Guid workspaceId, Guid importId, [FromHeader(Name = IdempotencyKeyHeader)] string? idempotencyKey,
+        Guid workspaceId, Guid importId, [FromQuery] bool sendToBluecoins, [FromHeader(Name = IdempotencyKeyHeader)] string? idempotencyKey,
         [FromServices] ICommandHandler<CommitImportCommand, ImportDetailResponse> handler, CancellationToken cancellationToken)
     {
         if (!TryReadIdempotencyKey(idempotencyKey, out var key, out var problem))
@@ -164,7 +165,7 @@ public sealed class ImportsController : ApiControllerBase
             return problem;
         }
 
-        return ToActionResult(await handler.HandleAsync(new CommitImportCommand(importId, key), cancellationToken), Ok);
+        return ToActionResult(await handler.HandleAsync(new CommitImportCommand(importId, sendToBluecoins, key), cancellationToken), Ok);
     }
 
     /// <summary>Throws away an import that was not confirmed.</summary>

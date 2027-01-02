@@ -8374,6 +8374,13 @@
             }
           },
           {
+            "name": "sendToBluecoins",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "Idempotency-Key",
             "in": "header",
             "schema": {
@@ -16026,7 +16033,8 @@
           "accounts",
           "categories",
           "records",
-          "matchingRecords"
+          "matchingRecords",
+          "bluecoins"
         ],
         "type": "object",
         "properties": {
@@ -16061,6 +16069,16 @@
               "string"
             ],
             "format": "int32"
+          },
+          "bluecoins": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImportSendingResponse"
+              }
+            ]
           }
         }
       },
@@ -16072,6 +16090,38 @@
           "xlsx",
           "template"
         ]
+      },
+      "ImportKeptResponse": {
+        "required": [
+          "reason",
+          "count",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/BluecoinsOutgoingState"
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
       },
       "ImportKind": {
         "enum": [
@@ -16184,6 +16234,38 @@
           "imported"
         ]
       },
+      "ImportSendingResponse": {
+        "required": [
+          "sent",
+          "later",
+          "kept"
+        ],
+        "type": "object",
+        "properties": {
+          "sent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "later": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportKeptResponse"
+            }
+          }
+        }
+      },
       "ImportStatus": {
         "enum": [
           "review",
@@ -16199,7 +16281,8 @@
           "recordCount",
           "importedCount",
           "createdAt",
-          "committedAt"
+          "committedAt",
+          "sendsToBluecoins"
         ],
         "type": "object",
         "properties": {
@@ -16242,6 +16325,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "sendsToBluecoins": {
+            "type": "boolean"
           }
         }
       },

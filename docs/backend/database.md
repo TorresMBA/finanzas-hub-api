@@ -67,7 +67,7 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 
 <!-- generated:start -->
 
-> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270102021304_ImportTemplate`.
+> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270102024917_ImportSendsToBluecoins`.
 
 **53 tablas** en 12 esquemas, **64 índices** secundarios, **29 claves foráneas** y **55 restricciones CHECK**.
 
@@ -1670,6 +1670,7 @@ erDiagram
         integer imported_count
         uuid owner_user_id "ref"
         integer record_count
+        boolean sends_to_bluecoins
         varchar status
         xid xmin
         uuid workspace_id "ref"
@@ -1903,6 +1904,7 @@ A file of movements a person uploaded, from the moment it is read until its move
 | `imported_count` | integer | no |  |
 | `owner_user_id` | uuid | no | ref. → `identity.users` (sin FK) |
 | `record_count` | integer | no |  |
+| `sends_to_bluecoins` | boolean | no |  |
 | `status` | character varying(16) | no |  |
 | `xmin` | xid | no | concurrencia optimista |
 | `workspace_id` | uuid | no | ref. → `workspaces.workspaces` (sin FK) |

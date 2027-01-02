@@ -82,6 +82,9 @@ public sealed class ImportSession : AggregateRoot, IOwned
     /// <summary>How many movements entered the ledger when it was confirmed.</summary>
     public int ImportedCount { get; private set; }
 
+    /// <summary>The person asked for its movements to go to Bluecoins too, like the ones registered by hand.</summary>
+    public bool SendsToBluecoins { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset? CommittedAt { get; private set; }
@@ -226,7 +229,8 @@ public sealed class ImportSession : AggregateRoot, IOwned
         return ImportRecordState.Ready;
     }
 
-    public Result Commit(int importedCount, DateTimeOffset now)
+    /// <param name="sendsToBluecoins">Its movements are also written in Bluecoins.</param>
+    public Result Commit(int importedCount, bool sendsToBluecoins, DateTimeOffset now)
     {
         if (Status == ImportStatus.Committed)
         {
@@ -235,6 +239,7 @@ public sealed class ImportSession : AggregateRoot, IOwned
 
         Status = ImportStatus.Committed;
         ImportedCount = importedCount;
+        SendsToBluecoins = sendsToBluecoins;
         CommittedAt = now;
         return Result.Success();
     }
