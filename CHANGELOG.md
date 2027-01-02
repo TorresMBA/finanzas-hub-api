@@ -4,6 +4,23 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+API, Worker y web. Trae las migraciones `ImportTemplate`, `ImportSendsToBluecoins` e `ImportUndo`, que solo admiten un formato y un estado más y añaden dos columnas en `import_sessions`. No pide configuración nueva.
+
+### Añadido
+
+- **Integraciones → Descargar plantilla.** Un Excel con las cuentas y categorías de la persona en listas desplegables. Se llena una fila por movimiento, también las transferencias, y se sube en la misma pantalla. Cada fila que no se puede usar dice por qué. Los demás formatos de importación no cambian.
+- **Enviar también a Bluecoins lo que trae la plantilla.** Si el envío está activo, la opción sale encendida al revisar; se puede apagar en cada importación y antes dice qué irá y qué no. Los extractos de banco y las exportaciones de Bluecoins no se envían.
+- **Deshacer importación**, para todos los formatos. Anula de una vez los movimientos de una importación confirmada, también los de antes de esta versión. No se puede si alguno ya está en Bluecoins o se usa en una meta o en un gasto compartido.
+
+### Cambiado
+
+- Si hay más movimientos de los que caben en un envío a Bluecoins (50), el resto sale unos tres minutos después, sin esperar a la siguiente revisión.
+- «Sincronizar ahora» empieza en unos 10 segundos; antes podía esperar hasta un minuto.
+
+### Corregido
+
+- La pantalla de Integraciones ya no parpadea mientras sincroniza: las listas se quedan a la vista hasta que llega lo nuevo.
+
 ## [1.5.0] - 2027-01-01
 
 API, Worker y web. Trae la migración `AddBluecoinsWriting`, que solo añade columnas y una tabla. La API y el Worker se despliegan antes que la web. No pide configuración nueva.

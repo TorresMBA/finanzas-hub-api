@@ -25,13 +25,45 @@
 | | |
 |---|---|
 | Proyecto | `Modules/Integrations`. Depende de `Ledger.Contracts` (`ILedgerImport`, `ILedgerQueries`) y `Categories.Contracts` (`ICategoryDirectory`, `ICategoryLookup`) |
-| Lectura | `ImportFileReader`: OFX, Bluecoins (cabecera de exportar o de la plantilla numerada) y tabla de banco. Las líneas ilegibles quedan con su motivo |
+| Lectura | `ImportFileReader`: la plantilla propia, OFX, Bluecoins (cabecera de exportar o de la plantilla numerada) y tabla de banco. Las líneas ilegibles quedan con su motivo |
 | Sesión | `ImportSession` con sus cuentas (`ImportAccount`) y categorías (`ImportCategory`) del archivo; `ImportRecord` es staging en tabla aparte, borrado en cascada al descartar |
 | Estado de una línea | Se calcula al leer, no se guarda: inválida, ya registrada, excluida, sin cuenta, otra moneda, sin categoría, lista o importada |
 | Duplicados | Contra `ILedgerImport.GetEntryKeysAsync`; se recalculan al cambiar una cuenta y al confirmar |
 | Límites | 10 MB, 10 000 líneas; el contenido del archivo no se registra en logs ni se guarda, solo su SHA-256 |
 | API | `W/imports` (subida con el archivo como cuerpo, detalle paginado, `accounts/{id}`, `categories/{id}`, `records/{id}`, `commit`, descartar) y `W/categorization-rules` |
 | Pantalla | `/integrations`: subida, historial, reglas y la revisión |
+
+## Plantilla propia (1-ene-2027)
+
+`GET W/imports/template` devuelve un Excel hecho al momento, con las cuentas y categorías en uso de la persona. Al subirlo sigue el camino de cualquier importación: revisar y confirmar.
+
+| | |
+|---|---|
+| Columnas | Fecha, Tipo, Nombre, Importe, Categoría, Cuenta, Cuenta destino, Nota y Etiquetas. Están en `ImportTemplate`, que comparten quien la escribe y quien la lee |
+| Listas | Tipo, Categoría, Cuenta y Cuenta destino. La de categorías depende del tipo de la fila. Las opciones van en una hoja oculta, `Listas` |
+| Cómo se reconoce | Por sus columnas, entre ellas «Cuenta destino», que no tiene ningún otro formato. Se mira antes que Bluecoins |
+| Cuentas y categorías | Se buscan por nombre y no se crean: la fila que nombra una que no existe o está archivada queda inválida con su motivo |
+| Transferencia | Una sola fila, entre cuentas de la misma moneda |
+| Sin categoría | Se usan las reglas; si ninguna coincide, se elige al revisar |
+| Subirla otra vez | Lo que ya está en las cuentas queda como ya registrado, igual que en los demás formatos |
+
+### Enviar también a Bluecoins lo que trae la plantilla
+
+Al revisar aparece la opción «Enviar esta importación también a Bluecoins», encendida si algún movimiento puede ir; se puede apagar en cada importación. La API no envía nada si no se le pide. Solo sale con la plantilla y con el envío encendido ([ADR-026](../adr/ADR-026-escribir-en-bluecoins.md)).
+
+- Antes de confirmar dice cuántos irán, cuántos esperan a su fecha y cuáles no van, con el motivo y su línea (`bluecoins` en el detalle de la importación).
+- `POST W/imports/{id}/commit?sendToBluecoins=true` lo guarda en `ImportSession.SendsToBluecoins`. Desde ahí siguen las mismas reglas que lo registrado a mano.
+- Adelanta la siguiente revisión de la carpeta, sin esperar a que toque. Si una copia sale llena (`Bluecoins:MaxWrites`), el resto sale unos tres minutos después.
+- Un extracto de banco, un OFX o una exportación de Bluecoins nunca se envían: el celular puede tener ya esos movimientos.
+
+## Deshacer una importación (1-ene-2027)
+
+`POST W/imports/{id}/undo`, con `Idempotency-Key`, anula los movimientos de una importación confirmada, de cualquier formato. La importación queda como `Undone`, con sus líneas.
+
+- Anula todos los que sigan en pie o ninguno, también los editados después y las comisiones que se añadieron a sus transferencias. Los ya anulados a mano se quedan como están.
+- No se puede si alguno está en Bluecoins o tiene ya un ID para salir hacia allí (`imports.undo_in_bluecoins`), ni si se usa en una meta o en un gasto compartido (`ledger.import.in_use`). `undo` en el detalle lo dice antes de intentarlo.
+- Las cuentas y categorías que creó la importación se quedan. Sin movimientos en pie, el mismo archivo se puede volver a subir y todo entra como nuevo.
+- El ledger lo hace por `ILedgerImport.VoidAsync`, con una línea de auditoría para todos (`ledger.import.voided`) y sin avisos, igual que al importar.
 
 ## Bluecoins
 
@@ -92,7 +124,7 @@ Cada persona lo activa en `/integrations`; está apagado por defecto. Cómo se c
 | `POST /sync` | Deja pedida la sincronización y responde 202; la hace el Worker. La primera vez es también la confirmación para seguir solo |
 
 - **La carpeta es de quien la conecta.** Conocer su enlace no basta: hay que crear dentro una carpeta con un código que solo ve esa persona, y un lector no puede.
-- `SyncBluecoinsJob` mira cada minuto a quién le toca: cada 30 minutos, o enseguida si lo pidió. Actúa como cada persona, sin saltarse el filtro de dueño, y el fallo de una no detiene a las demás. Solo llama a Google por quien lo tiene encendido y confirmado.
+- `SyncBluecoinsJob` mira cada 10 segundos a quién le toca: cada 30 minutos, o enseguida si lo pidió. Actúa como cada persona, sin saltarse el filtro de dueño, y el fallo de una no detiene a las demás. Solo llama a Google por quien lo tiene encendido y confirmado.
 - Una copia igual a la anterior (mismo `md5Checksum`) no se descarga. Si Google falla, se reintenta a los 5 minutos y lo pedido sigue pedido.
 - Avisos con la categoría `Sync`, una vez por copia: pide confirmación, no se puede abrir la carpeta, copia ilegible o 48 horas sin una nueva.
 - La tabla es `bluecoins_connections`, una por persona y libro. `GoogleBluecoinsDrive` habla con Google sin su SDK, con permiso de solo lectura salvo para lo siguiente.
@@ -110,7 +142,7 @@ Apagado por defecto. Por qué y cómo se escribe: [ADR-026](../adr/ADR-026-escri
 - Después de traer, el job hace cuatro pasos, cada uno en su propio ámbito: descargar (`DraftBluecoinsCopy`), preparar y guardar los ID (`PackBluecoinsCopy`), subir (`SendBluecoinsParcel`) y anotar (`RecordBluecoinsWrite`). Ninguna transacción espera a Google.
 - El ledger dice qué se registró con `ILedgerSync.GetOutgoingAsync`. Al prepararlo pasa a ser de Bluecoins, así que deja de editarse aquí. Si se apaga sin haber salido, vuelve a ser de la persona (`Releases`).
 - `bluecoins_links.is_awaiting` marca lo que el celular aún no confirmó y `sent_at`, lo que ya está en la nube. Una copia del celular que lo trae lo confirma; una que no lo trae hace que se envíe otra vez, con el mismo ID.
-- No se envía lo importado de un archivo, lo de fecha futura ni lo que se parece a un movimiento que espera a la persona.
+- No se envía lo importado de un archivo, salvo el de la plantilla cuando la persona lo pide, lo de fecha futura ni lo que se parece a un movimiento que espera a la persona.
 - Las copias guardadas están en `bluecoins_originals`, privadas de cada persona.
 
 Desde la fase 12 también se sube un **Excel (.xlsx)** de banco (formato `Xlsx`): su primera hoja se lee con `ISpreadsheets` y pasa por el mismo lector que la tabla de un CSV.

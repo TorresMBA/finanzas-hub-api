@@ -4,6 +4,54 @@ namespace PersonalFinance.UnitTests.Integrations;
 
 public class ImportFileReaderTests
 {
+    private static readonly string[] TemplateHeader = ["Fecha", "Tipo", "Nombre", "Importe", "Categoría", "Cuenta", "Cuenta destino", "Nota", "Etiquetas"];
+
+    [Fact]
+    public void The_template_has_a_whole_movement_in_each_row_and_says_why_a_row_cannot_be_used()
+    {
+        var rows = ImportFileReader.ReadTemplate(
+        [
+            TemplateHeader,
+            ["2026-12-03", "Gasto", "Almuerzo", "42.5", "Comida / Restaurantes", "BCP", "", "con equipo", "trabajo, viaje largo"],
+            ["", "", "", "", "", "", "", "", ""],
+            ["04/12/2026", "transferencia", "", "0.30000000000000004", "", "BCP", "Efectivo", "", ""],
+            ["2026-12-05", "Pago", "x", "1", "", "BCP", "", "", ""],
+            ["hoy", "Gasto", "x", "1", "", "BCP", "", "", ""],
+            ["2026-12-05", "Gasto", "x", "-1", "", "BCP", "", "", ""],
+            ["2026-12-05", "Gasto", "x", "1.005", "", "BCP", "", "", ""],
+            ["2026-12-05", "Gasto", "x", "1E+20", "", "BCP", "", "", ""],
+            ["2026-12-05", "Gasto", "", "1", "", "BCP", "", "", ""],
+            ["2026-12-05", "Gasto", "x", "1", "", "", "", "", ""],
+            ["2026-12-05", "Transferencia", "x", "1", "", "BCP", "", "", ""],
+            ["2026-12-05", "Ingreso", "x", "1", "", "BCP", "Efectivo", "", ""]
+        ])!;
+
+        var (lunch, transfer) = (rows[0], rows[1]);
+        Assert.Equal(
+            (2, ImportKind.Expense, new DateOnly(2026, 12, 3), 42.5m, "Almuerzo", "Comida / Restaurantes", "BCP", "con equipo", null),
+            (lunch.Line, lunch.Kind, lunch.OccurredOn!.Value, lunch.Amount, lunch.Description, lunch.Category, lunch.Account, lunch.Note, lunch.Error));
+        Assert.Equal(["trabajo", "viaje-largo"], lunch.Labels);
+
+        // The empty row does not move the number of the next ones: it is the one Excel shows.
+        Assert.Equal(
+            (4, ImportKind.Transfer, new DateOnly(2026, 12, 4), 0.30m, "BCP", "Efectivo", null),
+            (transfer.Line, transfer.Kind, transfer.OccurredOn!.Value, transfer.Amount, transfer.Account, transfer.CounterAccount, transfer.Error));
+        Assert.Equal(
+            [
+                "El tipo debe ser Gasto, Ingreso o Transferencia.", "Fecha vacía o no reconocida.", "El importe va en positivo: el tipo ya dice si entra o sale.",
+                "El importe lleva como máximo dos decimales.", "El importe es demasiado grande.", "Falta el nombre.", "Falta la cuenta.",
+                "A la transferencia le falta la cuenta destino.", "Solo una transferencia lleva cuenta destino."
+            ],
+            rows.Skip(2).Select(row => row.Error));
+    }
+
+    [Theory]
+    [InlineData("Fecha,Tipo,Nombre,Importe,Categoría,Cuenta,Cuenta destino,Nota,Etiquetas\n03/12/2026,Gasto,Pan,3,,BCP,,,", ImportFormat.Template)]
+    [InlineData("Tipo,Fecha,Hora,Nombre,Monto,Moneda,Tipo de cambio,Tipo de categoría,Categoría,Cuenta,Notas,Etiquetas\nGastos,2026-12-03,,Pan,-3,PEN,1,Comida,Pan,BCP,,", ImportFormat.Bluecoins)]
+    [InlineData("Fecha;Tipo;Descripción;Importe;Cuenta\n03/12/2026;Compra;Pan;-3,00;123", ImportFormat.Csv)]
+    [InlineData("<OFX><CURDEF>PEN<STMTTRN><DTPOSTED>20261203<TRNAMT>-3<NAME>Pan</STMTTRN></OFX>", ImportFormat.Ofx)]
+    public void No_format_is_taken_for_the_template(string file, ImportFormat format) => Assert.Equal(format, ImportFileReader.Read(file).Value.Format);
+
     [Fact]
     public void A_Bluecoins_export_keeps_its_accounts_and_categories_and_joins_the_two_lines_of_a_transfer()
     {

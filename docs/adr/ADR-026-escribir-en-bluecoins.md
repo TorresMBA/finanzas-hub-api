@@ -24,6 +24,8 @@ Antes de decidir se probó con un segundo celular y datos inventados:
 
 **Opcional y apagado por defecto**, con un interruptor distinto del de traer. Solo van los gastos, ingresos y transferencias registrados a mano **desde que se enciende**. Una vez enviados, se corrigen en Bluecoins, como el resto.
 
+**Ampliado el 1-ene-2027:** también va lo que llega en la plantilla de Excel propia, si la persona lo pide en esa importación. Lo de otros archivos sigue sin ir, porque el celular puede tenerlo ya.
+
 **El celular siempre gana.** La copia que se deja lleva la hora del último cambio del celular más un milisegundo, nunca la actual. Si el celular tenía algo más nuevo, sube su base encima. La revisión siguiente ve que falta lo enviado y lo añade a esa copia nueva **con los mismos ID**, así que no se duplica.
 
 **Se escribe encima de lo último que se trajo.** El Worker primero trae y después añade, solo si la copia es la misma que acaba de procesar y lleva dos minutos sin cambiar. Comprueba la huella de los dos archivos justo antes de subir y otra vez al terminar. Primero va la copia y luego `tracker_file`.
