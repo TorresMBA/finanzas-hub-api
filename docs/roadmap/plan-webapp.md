@@ -7,7 +7,7 @@ Tres versiones pequeñas en lugar de una 1.1 grande: cada una se puede desplegar
 
 Tamaño: **S** toca una capa o una pantalla; **M** es una porción vertical completa; **L** añade modelo, migración y pantallas nuevas.
 
-**Numeración (30-dic-2026).** Los puntos 5 y 7 de la 1.1 salieron en la 1.2.0, así que los movimientos programados pasan a la 1.3 y las tarjetas a la 1.4. La 1.3.0 (31-dic-2026) salió con los puntos 1, 2 y 5; el 3 y el 4 esperan a la sincronización con Bluecoins, que salió en la 1.4.0 (1-ene-2027). La 1.5.0 (1-ene-2027) añadió enviar a Bluecoins lo que se registra en la web, que no estaba en este plan. La 1.6 será importar con plantilla propia, pedida el 1-ene-2027, y las tarjetas pasan a la 1.7.
+**Numeración (30-dic-2026).** Los puntos 5 y 7 de la 1.1 salieron en la 1.2.0, así que los movimientos programados pasan a la 1.3 y las tarjetas a la 1.4. La 1.3.0 (31-dic-2026) salió con los puntos 1, 2 y 5; el 3 y el 4 esperan a la sincronización con Bluecoins, que salió en la 1.4.0 (1-ene-2027). La 1.5.0 (1-ene-2027) añadió enviar a Bluecoins lo que se registra en la web, que no estaba en este plan. La 1.6.0 (1-ene-2027) añadió importar con plantilla propia, que tampoco estaba, y las tarjetas pasan a la 1.7.
 
 ## Antes de empezar: cerrar la 1.0
 
@@ -48,6 +48,8 @@ Son comprobaciones en Mercury, no código.
 **Aceptación:** el sueldo quincenal, el pago de la tarjeta y el ahorro mensual quedan programados sin repetir reglas, y una fecha nunca se registra dos veces.
 
 ## 1.6: importar con plantilla propia
+
+**Cerrada** el 1-ene-2027 con la 1.6.0, en prod.
 
 Para cargar muchos movimientos sin ayuda de nadie y, si se quiere, que lleguen al celular. Cada punto se revisa antes de empezar el siguiente.
 

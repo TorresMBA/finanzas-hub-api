@@ -21,7 +21,7 @@ Tablero de avance. Se actualiza al empezar y al terminar cada fase. El alcance d
 | 12 | Reporting | ✅ Completada | 15-oct-2026 |
 | 13 | Investments | ✅ Completada | 15-oct-2026 |
 | 1.0 | Endurecimiento para producción: seguridad, accesibilidad, usabilidad, operación y documentación | ✅ Completada (falta verificarla en Mercury, ver abajo) | 8-nov-2026 |
-| 14 | Tarjetas avanzadas y FX | ⏳ Pendiente (siguiente, en la 1.1) | — |
+| 14 | Tarjetas avanzadas y FX | ⏳ Pendiente (en la 1.7) | — |
 
 Estados: ⏳ pendiente, 🚧 en curso, ✅ completada, ❌ descartada.
 
@@ -114,7 +114,7 @@ La persona la probó en local con su Drive. Pendiente: poner la clave en el serv
 
 **Enviar a Bluecoins** ([ADR-026](../adr/ADR-026-escribir-en-bluecoins.md)), hecho el 1-ene-2027, en la 1.5.0: lo registrado en la web llega a la app. El formato y el comportamiento se comprobaron antes con un segundo celular. El mismo día se probó en local con la app y el Drive reales: llegaron gastos y transferencias, y una edición hecha en el celular volvió a la web sin duplicar nada. Pendiente: probar con la app un ingreso, y un gasto sin conexión en el celular mientras la web envía otro; enviar cuentas en otra moneda.
 
-**Plantilla de Excel para importar**, hecha el 1-ene-2027, en la 1.6.0: se descarga con las cuentas y categorías propias en listas desplegables ([integrations.md](../modules/integrations.md#plantilla-propia-1-ene-2027)). Comprobada con Excel. Al importarla va también a Bluecoins si el envío está activo, salvo que se apague; probado en local con la app real. Una importación de cualquier formato se puede [deshacer](../modules/integrations.md#deshacer-una-importación-1-ene-2027) entera. Con esto se completa la [1.6](plan-webapp.md#16-importar-con-plantilla-propia).
+**Plantilla de Excel para importar**, hecha el 1-ene-2027, en la 1.6.0: se descarga con las cuentas y categorías propias en listas desplegables ([integrations.md](../modules/integrations.md#plantilla-propia-1-ene-2027)). Comprobada con Excel. Al importarla va también a Bluecoins si el envío está activo, salvo que se apague; probado en local con la app real. Una importación de cualquier formato se puede [deshacer](../modules/integrations.md#deshacer-una-importación-1-ene-2027) entera. Con esto se completa la [1.6](plan-webapp.md#16-importar-con-plantilla-propia), en prod desde el 1-ene-2027 (API y Worker, build 43; web, build 38).
 
 Qué probar a mano de todo lo de estos días: [manual-de-pruebas.md](../product/manual-de-pruebas.md).
 
