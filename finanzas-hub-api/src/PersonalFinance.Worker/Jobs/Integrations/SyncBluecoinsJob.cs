@@ -67,6 +67,39 @@ internal sealed class SyncBluecoinsJob(IServiceScopeFactory scopeFactory, ILogge
                 "Bluecoins of user {UserId}: {Outcome} in {ElapsedMs:F0} ms; {New} new, {Edited} edited, {Voided} voided, {Pending} pending", person.UserId,
                 noted.IsSuccess ? noted.Value.ToString() : noted.Error.Code, Stopwatch.GetElapsedTime(started).TotalMilliseconds, counts?.New, counts?.Edited, counts?.Voided, counts?.Pending);
         }
+
+        // After bringing what the phone had, and never before: writing goes on top of it.
+        await WriteAsync(person, cancellationToken);
+    }
+
+    /// <summary>Writes in their Bluecoins what they registered here, if they turned that on. Like before, each step in its own scope.</summary>
+    private async Task WriteAsync(WorkspaceMembershipInfo person, CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var draft = await ActAsync(person, services =>
+            services.GetRequiredService<IQueryHandler<DraftBluecoinsCopyQuery, BluecoinsDraft?>>().HandleAsync(new DraftBluecoinsCopyQuery(), cancellationToken));
+        if (draft is { IsSuccess: true, Value: null })
+        {
+            return;
+        }
+
+        var packed = draft.IsFailure ? draft.Error : await ActAsync(person, services =>
+            services.GetRequiredService<ICommandHandler<PackBluecoinsCopyCommand, BluecoinsParcel?>>().HandleAsync(new PackBluecoinsCopyCommand(draft.Value!), cancellationToken));
+        if (packed is { IsSuccess: true, Value: null })
+        {
+            return;
+        }
+
+        var left = packed.IsFailure ? packed.Error : await ActAsync(person, services =>
+            services.GetRequiredService<IQueryHandler<SendBluecoinsParcelQuery, BluecoinsCopyInfo>>().HandleAsync(new SendBluecoinsParcelQuery(packed.Value!), cancellationToken));
+        var noted = await ActAsync(person, services => services.GetRequiredService<ICommandHandler<RecordBluecoinsWriteCommand, BluecoinsWrite>>().HandleAsync(
+            new RecordBluecoinsWriteCommand(packed.IsSuccess ? packed.Value : null, left.IsSuccess ? left.Value : null, left.IsFailure ? left.Error : null), cancellationToken));
+        if (Logger.IsEnabled(LogLevel.Information))
+        {
+            Logger.LogInformation(
+                "Bluecoins of user {UserId}: writing {Count} ended as {Outcome} in {ElapsedMs:F0} ms", person.UserId, packed.IsSuccess ? packed.Value!.LinkIds.Count : 0,
+                noted.IsSuccess ? noted.Value.ToString() : noted.Error.Code, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        }
     }
 
     /// <summary>A fault is noted like any failure of the moment, so that it is tried again later and not every minute.</summary>

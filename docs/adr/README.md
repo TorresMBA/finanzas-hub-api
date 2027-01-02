@@ -30,6 +30,7 @@ Los ADR 0008, 0009, 0010, 0013 y 0014 del repositorio anterior (`finance-hub-api
 | [ADR-022](ADR-022-libros-y-espacios-compartidos.md) | Libros privados y espacios compartidos | Reemplazado por ADR-023 |
 | [ADR-023](ADR-023-tipos-de-espacio.md) | Tipos de espacio y libros por tipo | Aceptado |
 | [ADR-024](ADR-024-eliminar-lo-que-nunca-se-uso.md) | Eliminar lo que nunca se usó | Aceptado |
-| [ADR-025](ADR-025-sincronizar-bluecoins.md) | Sincronizar Bluecoins leyendo su copia | Aceptado |
+| [ADR-025](ADR-025-sincronizar-bluecoins.md) | Sincronizar Bluecoins leyendo su copia | Aceptado; el «un solo sentido» lo cambia el ADR-026 |
+| [ADR-026](ADR-026-escribir-en-bluecoins.md) | Escribir en Bluecoins lo que se registra en FinanzasHub | Aceptado |
 
 Los documentos de [backend/](../backend/README.md), [frontend/](../frontend/README.md) y [devops/](../devops/README.md) describen el diseño vigente, es decir, ya con el ADR-019 aplicado. Un ADR sustituido se conserva para entender de dónde se viene.

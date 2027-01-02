@@ -49,6 +49,8 @@ dotnet user-secrets list --project src/PersonalFinance.Api     # muestra los val
 | `Bluecoins:MaxRemovals`, `Bluecoins:MaxRemovalPercent` | 20 y 5 | API, Worker | Cuántos movimientos, o qué porcentaje de los enlazados, puede quitar una copia de Bluecoins sin que la persona lo confirme |
 | `Bluecoins:GoogleServiceAccount` | vacía | API, Worker | Clave JSON de la cuenta de servicio, en base64. Vacía: la sincronización con Google Drive no se ofrece. Ilegible: Production no arranca. Cómo crearla: [bluecoins-drive.md](bluecoins-drive.md) |
 | `Bluecoins:CheckMinutes` | 30 | Worker | Cada cuánto se mira la carpeta de cada persona |
+| `Bluecoins:MaxWrites` | 50 | Worker | Cuántos movimientos se envían a Bluecoins como máximo en cada copia |
+| `Bluecoins:QuietSeconds` | 120 | Worker | Cuánto tiene que llevar la copia sin cambiar antes de escribir en ella |
 | `Bluecoins:StaleHours` | 48 | Worker | Cuántas horas sin una copia nueva antes de avisar |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4317` en `launchSettings` | API, Worker | Destino de la telemetría; sin ella no se exporta nada |
 | `Logging:LogLevel:*` | `Information`; EF Core, Npgsql y ASP.NET Core en `Warning` | API, Worker | Verbosidad de los logs |

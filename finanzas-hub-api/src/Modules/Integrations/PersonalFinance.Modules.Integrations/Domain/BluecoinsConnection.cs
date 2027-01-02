@@ -44,6 +44,24 @@ public enum BluecoinsCheck
     Unavailable
 }
 
+/// <summary>How the last attempt to write in the folder ended.</summary>
+public enum BluecoinsWrite
+{
+    Written,
+
+    /// <summary>The copy changed just before, or while writing. It is tried again soon.</summary>
+    Postponed,
+
+    /// <summary>The folder is shared only to read.</summary>
+    ReadOnly,
+
+    /// <summary>The copy is not one that is known how to write. Nothing was touched.</summary>
+    Refused,
+
+    /// <summary>Google did not answer. It is tried again on its own.</summary>
+    Unavailable
+}
+
 /// <summary>
 /// The folder of Google Drive a person keeps their copy of Bluecoins in, whether it is looked at, and how that is
 /// going. Anyone may type the address of a folder, and the reader of this installation may see folders of several
@@ -63,6 +81,8 @@ public sealed partial class BluecoinsConnection : AggregateRoot, IOwned
     private const string CodeAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
 
     private static readonly TimeSpan RetryAfterOutage = TimeSpan.FromMinutes(5);
+
+    private static readonly TimeSpan RetryWriting = TimeSpan.FromMinutes(2);
 
     private BluecoinsConnection()
     {
@@ -109,6 +129,16 @@ public sealed partial class BluecoinsConnection : AggregateRoot, IOwned
     /// <summary>What the last synchronisation left for the person to look at.</summary>
     public int Waiting { get; private set; }
 
+    /// <summary>Since when what is registered here is also written in Bluecoins. Null when it is not.</summary>
+    public DateTimeOffset? WritesSince { get; private set; }
+
+    /// <summary>The last change of the copy written here, which is how it is told from one the phone makes.</summary>
+    public long? WrittenChange { get; private set; }
+
+    public BluecoinsWrite? LastWrite { get; private set; }
+
+    public DateTimeOffset? WrittenAt { get; private set; }
+
     public static BluecoinsConnection Start(Guid workspaceId, Guid ownerUserId) => new(NewId()) { WorkspaceId = workspaceId, OwnerUserId = ownerUserId };
 
     /// <summary>Takes the folder from its address or its id. Another folder starts again: it has to be shown to be theirs and confirmed.</summary>
@@ -129,6 +159,7 @@ public sealed partial class BluecoinsConnection : AggregateRoot, IOwned
 
         (FolderId, Code) = (folderId, $"finanzashub-{RandomNumberGenerator.GetString(CodeAlphabet, 8)}");
         (VerifiedAt, StartedAt, NextCheckAt, RequestedAt, LastCheck, CheckedAt, CopyHash, CopyAt, Waiting) = (null, null, null, null, null, null, null, null, 0);
+        (WritesSince, WrittenChange, LastWrite, WrittenAt) = (null, null, null, null);
         return Result.Success();
     }
 
@@ -139,6 +170,43 @@ public sealed partial class BluecoinsConnection : AggregateRoot, IOwned
         IsEnabled = on;
         NextCheckAt = on && StartedAt is not null ? now : null;
         RequestedAt = null;
+    }
+
+    /// <summary>Also writes there what is registered here from now on, or stops. Only once it has brought what there was.</summary>
+    public Result TurnWriting(bool on, DateTimeOffset now)
+    {
+        if (on && !IsEnabled)
+        {
+            return Disabled;
+        }
+
+        if (on && (VerifiedAt is null || StartedAt is null))
+        {
+            return NotVerified;
+        }
+
+        (WritesSince, LastWrite) = (on ? WritesSince ?? now : null, null);
+        return Result.Success();
+    }
+
+    /// <summary>A copy written here, and not by the phone.</summary>
+    public bool Wrote(long? lastChange) => lastChange is not null && lastChange == WrittenChange;
+
+    /// <summary>Said before writing, so that the copy is known even if what comes after fails.</summary>
+    public void Writing(long lastChange) => WrittenChange = lastChange;
+
+    /// <param name="copy">The copy that was left there, when it was written: it is not a new one to bring.</param>
+    public void NoteWrite(BluecoinsWrite outcome, BluecoinsCopyInfo? copy, DateTimeOffset now)
+    {
+        LastWrite = outcome;
+        if (copy is not null)
+        {
+            (CopyHash, WrittenAt) = (copy.Hash, now);
+        }
+        else if (IsEnabled && outcome == BluecoinsWrite.Postponed)
+        {
+            NextCheckAt = now + RetryWriting;
+        }
     }
 
     /// <summary>Leaves it asked for: the background process does it, because it may take longer than a request should.</summary>

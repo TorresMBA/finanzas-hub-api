@@ -67,9 +67,9 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 
 <!-- generated:start -->
 
-> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270101090820_AddBluecoinsConnections`.
+> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270101225020_AddBluecoinsWriting`.
 
-**52 tablas** en 12 esquemas, **63 índices** secundarios, **29 claves foráneas** y **55 restricciones CHECK**.
+**53 tablas** en 12 esquemas, **64 índices** secundarios, **29 claves foráneas** y **55 restricciones CHECK**.
 
 ### Tablas por esquema
 
@@ -84,7 +84,7 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 | `scheduling` | [`recurring_rules`](#schedulingrecurring_rules), [`occurrences`](#schedulingoccurrences) |
 | `goals` | [`goals`](#goalsgoals), [`goal_contributions`](#goalsgoal_contributions), [`goal_participants`](#goalsgoal_participants) |
 | `shared_expenses` | [`shared_groups`](#shared_expensesshared_groups), [`group_members`](#shared_expensesgroup_members), [`settlements`](#shared_expensessettlements), [`settlement_allocations`](#shared_expensessettlement_allocations), [`shared_expenses`](#shared_expensesshared_expenses), [`expense_shares`](#shared_expensesexpense_shares) |
-| `integrations` | [`bluecoins_connections`](#integrationsbluecoins_connections), [`bluecoins_links`](#integrationsbluecoins_links), [`bluecoins_syncs`](#integrationsbluecoins_syncs), [`categorization_rules`](#integrationscategorization_rules), [`import_records`](#integrationsimport_records), [`import_sessions`](#integrationsimport_sessions), [`bluecoins_accounts`](#integrationsbluecoins_accounts), [`bluecoins_categories`](#integrationsbluecoins_categories), [`import_accounts`](#integrationsimport_accounts), [`import_categories`](#integrationsimport_categories) |
+| `integrations` | [`bluecoins_connections`](#integrationsbluecoins_connections), [`bluecoins_links`](#integrationsbluecoins_links), [`bluecoins_originals`](#integrationsbluecoins_originals), [`bluecoins_syncs`](#integrationsbluecoins_syncs), [`categorization_rules`](#integrationscategorization_rules), [`import_records`](#integrationsimport_records), [`import_sessions`](#integrationsimport_sessions), [`bluecoins_accounts`](#integrationsbluecoins_accounts), [`bluecoins_categories`](#integrationsbluecoins_categories), [`import_accounts`](#integrationsimport_accounts), [`import_categories`](#integrationsimport_categories) |
 | `investments` | [`holdings`](#investmentsholdings), [`holding_movements`](#investmentsholding_movements), [`holding_valuations`](#investmentsholding_valuations) |
 | `platform` | [`data_protection_keys`](#platformdata_protection_keys), [`audit_log`](#platformaudit_log), [`idempotency_keys`](#platformidempotency_keys), [`outgoing_emails`](#platformoutgoing_emails) |
 
@@ -154,6 +154,7 @@ erDiagram
     platform__idempotency_keys
     platform__outgoing_emails
     integrations__bluecoins_connections
+    integrations__bluecoins_originals
     ledger__exchange_rates
     notifications__channel_endpoints
     notifications__received_webhook_events
@@ -1578,6 +1579,7 @@ erDiagram
         varchar folder_id
         boolean is_enabled
         varchar last_check
+        varchar last_write
         timestamptz next_check_at
         uuid owner_user_id "ref"
         timestamptz requested_at
@@ -1588,21 +1590,35 @@ erDiagram
         xid xmin
         integer waiting
         uuid workspace_id "ref"
+        timestamptz writes_since
+        timestamptz written_at
+        bigint written_change
     }
     integrations__bluecoins_links {
         uuid id PK
         bigint counter_external_id
         bigint external_id
         char fingerprint
+        boolean is_awaiting
         boolean is_voided
         varchar kind
         timestamptz missing_since
         uuid operation_id "ref"
         uuid owner_user_id "ref"
+        timestamptz sent_at
+        uuid workspace_id "ref"
+    }
+    integrations__bluecoins_originals {
+        uuid id PK
+        bytea content
+        timestamptz copied_at
+        uuid owner_user_id "ref"
+        timestamptz saved_at
         uuid workspace_id "ref"
     }
     integrations__bluecoins_syncs {
         uuid id PK
+        varchar base_currency
         timestamptz copied_at
         uuid owner_user_id "ref"
         timestamptz synced_at
@@ -1717,6 +1733,7 @@ The folder of Google Drive a person keeps their copy of Bluecoins in, whether it
 | `folder_id` | character varying(100) | no |  |
 | `is_enabled` | boolean | no |  |
 | `last_check` | character varying(32) | sí |  |
+| `last_write` | character varying(16) | sí |  |
 | `next_check_at` | timestamp with time zone | sí |  |
 | `owner_user_id` | uuid | no | ref. → `identity.users` (sin FK) |
 | `requested_at` | timestamp with time zone | sí |  |
@@ -1727,6 +1744,9 @@ The folder of Google Drive a person keeps their copy of Bluecoins in, whether it
 | `xmin` | xid | no | concurrencia optimista |
 | `waiting` | integer | no |  |
 | `workspace_id` | uuid | no | ref. → `workspaces.workspaces` (sin FK) |
+| `writes_since` | timestamp with time zone | sí |  |
+| `written_at` | timestamp with time zone | sí |  |
+| `written_change` | bigint | sí |  |
 
 Índices (además de la PK `pk_bluecoins_connections`):
 
@@ -1744,11 +1764,13 @@ A movement of Bluecoins and the operation of the ledger it is. Its id is what th
 | `counter_external_id` | bigint | sí |  |
 | `external_id` | bigint | no |  |
 | `fingerprint` | character(64) | no |  |
+| `is_awaiting` | boolean | no |  |
 | `is_voided` | boolean | no |  |
 | `kind` | character varying(16) | no |  |
 | `missing_since` | timestamp with time zone | sí |  |
 | `operation_id` | uuid | no | ref. → `ledger.operations` (sin FK) |
 | `owner_user_id` | uuid | no | ref. → `identity.users` (sin FK) |
+| `sent_at` | timestamp with time zone | sí |  |
 | `workspace_id` | uuid | no | ref. → `workspaces.workspaces` (sin FK) |
 
 Índices (además de la PK `pk_bluecoins_links`):
@@ -1762,6 +1784,25 @@ A movement of Bluecoins and the operation of the ledger it is. Its id is what th
 |---|---|
 | `ck_bluecoins_links_kind` | `kind IN ('Income', 'Expense', 'Transfer', 'OpeningBalance')` |
 
+#### `integrations.bluecoins_originals`
+
+A copy of Bluecoins as it was just before writing in it. The last ones are kept, so that a person can go back to one in their phone if something went wrong.
+
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| `id` | uuid | no | PK |
+| `content` | bytea | no |  |
+| `copied_at` | timestamp with time zone | no |  |
+| `owner_user_id` | uuid | no | ref. → `identity.users` (sin FK) |
+| `saved_at` | timestamp with time zone | no |  |
+| `workspace_id` | uuid | no | ref. → `workspaces.workspaces` (sin FK) |
+
+Índices (además de la PK `pk_bluecoins_originals`):
+
+| Nombre | Columnas | Único | Filtro |
+|---|---|---|---|
+| `ix_bluecoins_originals_owner_saved_at` | `workspace_id`, `owner_user_id`, `saved_at` | no |  |
+
 #### `integrations.bluecoins_syncs`
 
 The Bluecoins of a person next to their books: which account and which category of theirs each one of Bluecoins is, and up to which copy it was brought. There is one per person and book, and its row is what two synchronisations at once take turns on.
@@ -1769,6 +1810,7 @@ The Bluecoins of a person next to their books: which account and which category 
 | Columna | Tipo | Nulo | Notas |
 |---|---|---|---|
 | `id` | uuid | no | PK |
+| `base_currency` | character varying(3) | sí |  |
 | `copied_at` | timestamp with time zone | sí |  |
 | `owner_user_id` | uuid | no | ref. → `identity.users` (sin FK) |
 | `synced_at` | timestamp with time zone | sí |  |

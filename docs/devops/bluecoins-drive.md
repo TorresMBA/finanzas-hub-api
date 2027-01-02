@@ -59,6 +59,13 @@ Hasta confirmar no entra nada. Una tarjeta de crédito se crea antes en **Cuenta
 
 **Cambiar de cuenta de Google:** comparte la carpeta desde la cuenta nueva y usa **Cambiar de carpeta o cuenta de Google**. Lo sincronizado y las equivalencias se quedan.
 
+**Enviar también a Bluecoins (opcional):**
+
+1. En Google Drive, cambia el permiso de ese correo de Lector a **Editor**.
+2. En la web, enciende **Enviar también a Bluecoins**.
+
+Solo va lo que registres desde ese momento. La app lo descarga en su siguiente sincronización y puede pedir que la reinicies. Antes de cada envío se guarda la copia que había; las tres últimas se pueden descargar.
+
 **Dejar de usarlo:** apaga el interruptor. Para retirar también el permiso, quita el correo de la carpeta en Drive.
 
 ## Si algo falla
@@ -70,6 +77,8 @@ Hasta confirmar no entra nada. Una tarjeta de crédito se crea antes en **Cuenta
 | «No podemos abrir la carpeta» | No está compartida con ese correo, o el enlace es de otra |
 | «Google Drive no respondió», siempre | La Google Drive API no está habilitada en el proyecto, o la clave se eliminó. El log dice el código de respuesta |
 | «Sincronizando» no termina | El Worker está parado o no tiene la clave |
+| «La carpeta está compartida solo para leer» | El correo sigue como Lector en Drive |
+| Algo enviado no aparece en el celular | La app aún no sincronizó, o su copia era más reciente: se envía otra vez en la revisión siguiente |
 | «No se pudo leer la copia» | Bluecoins cambió su formato: hay que revisarlo antes de aceptarlo |
 
 **Rotar la clave:** crea otra en la misma cuenta de servicio, cambia los dos `.env`, redespliega y elimina la anterior. El correo no cambia, así que nadie tiene que volver a compartir.

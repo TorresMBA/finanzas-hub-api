@@ -46,6 +46,74 @@ public static class BluecoinsCopy
         {(row.Label is null ? string.Empty : $"INSERT INTO LABELSTABLE (labelName, transactionIDLabels) VALUES ('{row.Label}', {row.Id});")}
         """))));
 
+    /// <summary>What a copy has besides what is read from it, which is what matters to write in one.</summary>
+    private const string Everything = """
+        ALTER TABLE TRANSACTIONSTABLE ADD COLUMN accountPairID INTEGER;
+        ALTER TABLE TRANSACTIONSTABLE ADD COLUMN status INTEGER;
+        ALTER TABLE TRANSACTIONSTABLE ADD COLUMN accountReference INTEGER;
+        ALTER TABLE TRANSACTIONSTABLE ADD COLUMN transferGroupID INTEGER;
+        ALTER TABLE TRANSACTIONSTABLE ADD COLUMN creditCardInstallment INTEGER;
+        ALTER TABLE ITEMTABLE ADD COLUMN itemAutoFillVisibility INTEGER;
+        CREATE TABLE SETTINGSTABLE (settingsTableID INTEGER PRIMARY KEY, defaultSettings VARCHAR(255));
+        INSERT INTO SETTINGSTABLE VALUES (1, 'PEN'), (7, '0');
+        """;
+
+    /// <summary>A whole copy, last changed in the phone at that millisecond.</summary>
+    public static byte[] FromPhone(long lastChange, params BluecoinsRow[] rows) => Edit(Of(rows), lastChange, Everything);
+
+    /// <summary>What a person does in the phone on top of the copy it has.</summary>
+    public static byte[] Edit(byte[] copy, long lastChange, string sql, long version = SqliteBluecoinsBackups.KnownVersion) => With(
+        copy, connection => Run(connection, $"{sql} UPDATE SETTINGSTABLE SET defaultSettings = '{lastChange}' WHERE settingsTableID = 7; PRAGMA user_version = {version};"));
+
+    /// <summary>The rows of a query, with their values separated by bars.</summary>
+    public static IReadOnlyList<string> Query(byte[] copy, string sql)
+    {
+        var rows = new List<string>();
+        With(copy, connection =>
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                rows.Add(string.Join('|', Enumerable.Range(0, reader.FieldCount).Select(index => reader.IsDBNull(index) ? "-" : Convert.ToString(reader.GetValue(index), CultureInfo.InvariantCulture))));
+            }
+        });
+        return rows;
+    }
+
+    /// <summary>The file the app keeps next to the copy.</summary>
+    public static byte[] Tracker(long lastChange, int count, long uploadedAt) => System.Text.Encoding.UTF8.GetBytes(
+        $"[\n  {{\n    \"tracking_id\": \"{lastChange}\"\n  }},\n  {{\n    \"txn\": \"{count}\"\n  }},\n  {{\n    \"timestamp\": \"{uploadedAt}\"\n  }}\n]");
+
+    private static void Run(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static byte[] With(byte[] copy, Action<SqliteConnection> action)
+    {
+        var folder = Directory.CreateTempSubdirectory("bluecoins-test-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "made.db");
+            File.WriteAllBytes(path, copy);
+            using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                connection.Open();
+                action(connection);
+            }
+
+            return File.ReadAllBytes(path);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     /// <summary>A backup as the phone writes it: with a write-ahead log and the version of its format.</summary>
     public static byte[] Make(string sql, long version = SqliteBluecoinsBackups.KnownVersion)
     {

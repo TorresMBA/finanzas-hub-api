@@ -17,4 +17,6 @@ public interface IIntegrationsDb
     DbSet<BluecoinsLink> BluecoinsLinks { get; }
 
     DbSet<BluecoinsConnection> BluecoinsConnections { get; }
+
+    DbSet<BluecoinsOriginal> BluecoinsOriginals { get; }
 }

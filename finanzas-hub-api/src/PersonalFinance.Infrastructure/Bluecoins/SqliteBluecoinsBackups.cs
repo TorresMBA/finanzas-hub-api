@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Modules.Integrations.Application.Abstractions;
@@ -16,6 +17,9 @@ internal sealed class SqliteBluecoinsBackups : IBluecoinsBackups
 
     public const int MaxBytes = BluecoinsBackup.MaxBytes;
     public const int MaxRows = 200_000;
+
+    /// <summary>The row of the settings that says when something was last changed.</summary>
+    public const int LastChangeSetting = 7;
 
     private const int CommandTimeoutSeconds = 30;
 
@@ -120,7 +124,22 @@ internal sealed class SqliteBluecoinsBackups : IBluecoinsBackups
 
         return BluecoinsBackup.From(new BluecoinsTables(
             accounts, categories, transactions, items.GroupBy(item => item.Id).ToDictionary(group => group.Key, group => group.First().Name),
-            labels.Where(label => label.Name.Length > 0).Distinct().ToLookup(label => label.Id, label => label.Name)));
+            labels.Where(label => label.Name.Length > 0).Distinct().ToLookup(label => label.Id, label => label.Name))
+        {
+            LastChange = LastChange(connection)
+        });
+    }
+
+    /// <summary>The setting the app keeps it in. Without it a copy can still be read, but not written.</summary>
+    private static long? LastChange(SqliteConnection connection)
+    {
+        if (Query(connection, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'SETTINGSTABLE'", row => row.GetString(0)).Count == 0)
+        {
+            return null;
+        }
+
+        var found = Query(connection, $"SELECT defaultSettings FROM SETTINGSTABLE WHERE settingsTableID = {LastChangeSetting}", row => row.GetValue(0).ToString());
+        return found is [{ } text] && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var change) ? change : null;
     }
 
     /// <summary>Whether the tables are there, as tables, with the columns that are read. A new column of a later version does not matter.</summary>

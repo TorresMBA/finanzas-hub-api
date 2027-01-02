@@ -165,7 +165,7 @@ public sealed record BluecoinsSyncResponse(DateTimeOffset CopiedAt, DateTimeOffs
     int WaitingCount);
 
 internal sealed class SyncBluecoinsHandler(
-    IIntegrationsDb db, BluecoinsReader reader, IBluecoinsBackups backups, ILedgerSync ledger, IRowLock rows, IAuditLog audit, IBook book, IClock clock)
+    IIntegrationsDb db, BluecoinsReader reader, BluecoinsOutgoing outgoing, IBluecoinsBackups backups, ILedgerSync ledger, IRowLock rows, IAuditLog audit, IBook book, IClock clock)
     : ICommandHandler<SyncBluecoinsCommand, BluecoinsSyncResponse>
 {
     private const string VoidReason = "Eliminado en Bluecoins";
@@ -195,7 +195,7 @@ internal sealed class SyncBluecoinsHandler(
 
         // The first time everything is new, and nobody wants hundreds of notices of the past.
         DateOnly? newsFrom = sync.SyncedAt is null ? null : Today().AddDays(-NewsDays);
-        var brought = sync.Bring(command.CopiedAt.ToUniversalTime(), clock.UtcNow);
+        var brought = sync.Bring(command.CopiedAt.ToUniversalTime(), backup.Value.BaseCurrency, clock.UtcNow);
         if (brought.IsFailure)
         {
             return brought.Error;
@@ -210,6 +210,7 @@ internal sealed class SyncBluecoinsHandler(
         }
 
         var done = await ApplyAsync(Decide(changes, command.Matches), sync, newsFrom, cancellationToken);
+        await outgoing.LookAsync(done, backup.Value, cancellationToken);
         var result = reader.Count(done, backup.Value.Reminders) with { Removals = counts.Removals, NeedsConfirmation = counts.NeedsConfirmation };
         audit.Record(new AuditEntry("integrations", "bluecoins.synced", "bluecoins_sync", sync.Id) { OwnerUserId = sync.OwnerUserId, After = new { sync.CopiedAt, Counts = result } });
         var waiting = done

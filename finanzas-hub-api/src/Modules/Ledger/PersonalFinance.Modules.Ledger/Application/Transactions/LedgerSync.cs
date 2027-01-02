@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.BuildingBlocks.Application.Abstractions;
 using PersonalFinance.BuildingBlocks.Domain;
+using PersonalFinance.Modules.Categories.Contracts;
 using PersonalFinance.Modules.Ledger.Application.Abstractions;
 using PersonalFinance.Modules.Ledger.Application.Accounts;
 using PersonalFinance.Modules.Ledger.Contracts;
@@ -14,7 +15,7 @@ namespace PersonalFinance.Modules.Ledger.Application.Transactions;
 /// the current person: the owner filter leaves out anything of someone else.
 /// </summary>
 internal sealed class LedgerSync(
-    ILedgerDb db, LedgerScope scope, MovementBuilder builder, IEnumerable<IOperationUsage> usages, IAuditLog audit, IClock clock) : ILedgerSync
+    ILedgerDb db, LedgerScope scope, MovementBuilder builder, IEnumerable<IOperationUsage> usages, ITagLookup tags, IAuditLog audit, IClock clock) : ILedgerSync
 {
     private const string Module = "integrations";
     private const string SourceType = "bluecoins";
@@ -32,13 +33,52 @@ internal sealed class LedgerSync(
             .ToListAsync(cancellationToken);
 
         // The fee of a transfer, and the transfer it was charged for, are changed and voided together by the ledger.
-        var inUse = operations.Where(operation => operation.SourceId is not null).Select(operation => operation.SourceId!.Value).ToHashSet();
+        var inUse = await InUseAsync(cancellationToken);
+        inUse.UnionWith(operations.Where(operation => operation.SourceId is not null).Select(operation => operation.SourceId!.Value));
+        return operations.Select(operation => Describe(operation, CanBeAdopted(operation) && !inUse.Contains(operation.Id))).ToList();
+    }
+
+    public async Task<IReadOnlyList<LedgerOutgoingMovement>> GetOutgoingAsync(DateTimeOffset since, IReadOnlyCollection<Guid> synced, CancellationToken cancellationToken)
+    {
+        var operations = await db.Operations.AsNoTracking().Include(operation => operation.Entries).Include(operation => operation.Tags)
+            .Where(operation => operation.Status != OperationStatus.Voided
+                && (operation.Kind == OperationKind.Income || operation.Kind == OperationKind.Expense || operation.Kind == OperationKind.Transfer)
+                && ((operation.SourceModule == null && operation.CreatedAt >= since) || synced.Contains(operation.Id)))
+            .OrderBy(operation => operation.CreatedAt).ThenBy(operation => operation.Id)
+            .ToListAsync(cancellationToken);
+        if (operations.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = operations.ConvertAll(operation => (Guid?)operation.Id);
+        var inUse = await InUseAsync(cancellationToken);
+        inUse.UnionWith(await db.Operations.Where(fee => ids.Contains(fee.SourceId)).Select(fee => fee.SourceId!.Value).ToListAsync(cancellationToken));
+        var names = await tags.GetNamesAsync(operations.SelectMany(operation => operation.Tags).Select(tag => tag.TagId).Distinct().ToList(), cancellationToken);
+        return operations.ConvertAll(operation => new LedgerOutgoingMovement(
+            operation.Id, operation.CreatedAt, ItemOf(operation, names), CanBeAdopted(operation) && !inUse.Contains(operation.Id)));
+    }
+
+    private static LedgerImportItem ItemOf(Operation operation, IReadOnlyDictionary<Guid, string> tagNames)
+    {
+        // The money of a transfer leaves the first and arrives in the second; the leg between two books has only one.
+        var entries = operation.Entries.OrderBy(entry => entry.SignedAmount).ToList();
+        var counter = entries.Count > 1 ? entries[^1] : null;
+        return new LedgerImportItem(
+            Enum.Parse<LedgerImportKind>(operation.Kind.ToString()), entries[0].AccountId, Math.Abs(entries[0].SignedAmount), operation.OccurredOn, operation.Description,
+            operation.Note, operation.CategoryId, counter?.AccountId, counter?.SignedAmount,
+            operation.Tags.Select(tag => tagNames.GetValueOrDefault(tag.TagId)).OfType<string>().ToList());
+    }
+
+    private async Task<HashSet<Guid>> InUseAsync(CancellationToken cancellationToken)
+    {
+        var inUse = new HashSet<Guid>();
         foreach (var usage in usages)
         {
             inUse.UnionWith(await usage.OperationsInUseAsync(cancellationToken));
         }
 
-        return operations.Select(operation => Describe(operation, CanBeAdopted(operation) && !inUse.Contains(operation.Id))).ToList();
+        return inUse;
     }
 
     private static bool CanBeAdopted(Operation operation) => operation.SourceModule is null && operation.FundedByGoalId is null && !operation.IsBookTransferLeg;
@@ -69,12 +109,13 @@ internal sealed class LedgerSync(
                 batch.Writes.Index().ToDictionary(write => write.Index, _ => error));
         }
 
-        var ids = batch.Writes.Select(write => write.OperationId).Concat(batch.Voids).Concat(batch.Adoptions.Select(adoption => adoption.OperationId)).ToList();
+        var ids = batch.Writes.Select(write => write.OperationId).Concat(batch.Voids).Concat(batch.Adoptions.Select(adoption => adoption.OperationId)).Concat(batch.Releases ?? []).ToList();
         var operations = await db.Operations.Include(operation => operation.Entries).Include(operation => operation.Tags)
             .Where(operation => ids.Contains(operation.Id)).ToDictionaryAsync(operation => operation.Id, cancellationToken);
 
         Adopt(batch.Adoptions, operations, userId);
         Void(batch, operations, userId);
+        Release(batch.Releases ?? [], operations, userId);
         var refusedWrites = Write(batch.Writes, operations, loaded.Value, userId);
         var (posted, refusedPosts) = Post(batch, loaded.Value, userId);
         return new LedgerSyncOutcome(posted, refusedPosts, refusedWrites);
@@ -176,6 +217,16 @@ internal sealed class LedgerSync(
         if (adopted.Count > 0)
         {
             Record("ledger.sync.adopted", adopted[0], userId, null, new { adopted.Count, Operations = adopted });
+        }
+    }
+
+    private void Release(IReadOnlyList<Guid> releases, Dictionary<Guid, Operation> operations, Guid userId)
+    {
+        var released = releases.Where(operations.ContainsKey).Select(id => operations[id]).Where(Owns).ToList();
+        released.ForEach(operation => operation.Release());
+        if (released.Count > 0)
+        {
+            Record("ledger.sync.released", released[0].Id, userId, null, new { released.Count, Operations = released.ConvertAll(operation => operation.Id) });
         }
     }
 
