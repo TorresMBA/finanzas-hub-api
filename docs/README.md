@@ -99,4 +99,4 @@ Los documentos nacieron de un único análisis y conservan sus letras de secció
 
 ## Estado
 
-Última versión: 1.6.0. Lo siguiente está en [plan-webapp.md](roadmap/plan-webapp.md). El tablero con el estado de cada fase y lo que quedó pendiente está en [roadmap/status.md](roadmap/status.md), y la lista para salir a producción en [devops/go-live.md](devops/go-live.md). La fase 0 se rediseñó tras su revisión ([ADR-019](adr/ADR-019-simplificacion-de-la-plataforma.md)). El detalle de lo verificado y de lo que no está en [roadmap/phases.md](roadmap/phases.md).
+Última versión: 1.6.1. Lo siguiente está en [plan-webapp.md](roadmap/plan-webapp.md). El tablero con el estado de cada fase y lo que quedó pendiente está en [roadmap/status.md](roadmap/status.md), y la lista para salir a producción en [devops/go-live.md](devops/go-live.md). La fase 0 se rediseñó tras su revisión ([ADR-019](adr/ADR-019-simplificacion-de-la-plataforma.md)). El detalle de lo verificado y de lo que no está en [roadmap/phases.md](roadmap/phases.md).

@@ -31,7 +31,7 @@ flowchart LR
 | Quality gate | Espera el veredicto de SonarQube (10 min) | Aborta el pipeline |
 | Seguridad | `mercury-ci semgrep` (SAST, archiva `semgrep.json`), `mercury-ci trivy-fs` (dependencias vulnerables) y `gitleaks` sobre los archivos con `.gitleaks.toml` (secretos en el código; el binario del agente o la imagen `zricethezav/gitleaks:v8.21.2`) | Aborta |
 | Imágenes | `dotnet publish` de API y Worker sin recompilar, `mercury-ci package dotnet` con la `Dockerfile` del repo, `mercury-ci trivy-image` | Aborta |
-| Deploy dev | Comprueba los `.env` del ambiente, descarga la imagen, aplica migraciones en un contenedor de un solo uso y despliega API y Worker (256 MB) | Si la migración falla, no se despliega nada |
+| Deploy dev | Comprueba los `.env` del ambiente, descarga la imagen, aplica migraciones en un contenedor de un solo uso y despliega API y Worker (456 MB) | Si la migración falla, no se despliega nada |
 | Aprobar prod | `input` manual; sin agente, así que no ocupa recursos mientras espera | Caduca al día |
 | Deploy prod | Lo mismo que dev con las **mismas imágenes** | Si la migración falla, no se despliega nada |
 

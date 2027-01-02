@@ -396,7 +396,7 @@ Mercury es el servidor propio donde corre PersonalHub. Aplica el escenario 6.1 c
 | Job del backend | Carpeta `dotnet` de Jenkins, Script Path `finanzas-hub-api/Jenkinsfile`, agente `dotnet-10.0` |
 | Job del frontend | Carpeta `javascript/angular`, Script Path `Jenkinsfile`, agente `node-22` |
 | Ambientes | `dev` (automático en cada push) y `prod` (con aprobación manual en Jenkins, durante un día como máximo) |
-| Contenedores | `finanzas-hub-api-<env>`, `finanzas-hub-worker-<env>` (límite 256 MB) y `finanzas-hub-web-<env>` (128 MB), todos en el puerto 8080 |
+| Contenedores | `finanzas-hub-api-<env>`, `finanzas-hub-worker-<env>` (límite 456 MB) y `finanzas-hub-web-<env>` (128 MB), todos en el puerto 8080 |
 | Configuración | `/srv/mercury/apps/<env>/finanzas-hub-api.env`, `finanzas-hub-worker.env` y `finanzas-hub-web.env` (este último con `API_UPSTREAM=finanzas-hub-api-<env>:8080`) |
 | Etiqueta de la imagen | El número de build de Jenkins |
 
