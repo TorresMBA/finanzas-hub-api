@@ -9,7 +9,7 @@ API, Worker y web. Trae las migraciones `ImportTemplate`, `ImportSendsToBluecoin
 ### Añadido
 
 - **Integraciones → Descargar plantilla.** Un Excel con las cuentas y categorías de la persona en listas desplegables. Se llena una fila por movimiento, también las transferencias, y se sube en la misma pantalla. Cada fila que no se puede usar dice por qué. Los demás formatos de importación no cambian.
-- **Enviar también a Bluecoins lo que trae la plantilla.** Se elige en cada importación y antes dice qué irá y qué no. Los extractos de banco y las exportaciones de Bluecoins no se envían.
+- **Enviar también a Bluecoins lo que trae la plantilla.** Si el envío está activo, la opción sale encendida al revisar; se puede apagar en cada importación y antes dice qué irá y qué no. Los extractos de banco y las exportaciones de Bluecoins no se envían.
 - **Deshacer importación**, para todos los formatos. Anula de una vez los movimientos de una importación confirmada, también los de antes de esta versión. No se puede si alguno ya está en Bluecoins o se usa en una meta o en un gasto compartido.
 
 ### Cambiado

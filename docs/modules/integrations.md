@@ -49,7 +49,7 @@
 
 ### Enviar también a Bluecoins lo que trae la plantilla
 
-Al revisar aparece la opción «Enviar también a Bluecoins», apagada en cada importación. Solo sale con la plantilla y con el envío encendido ([ADR-026](../adr/ADR-026-escribir-en-bluecoins.md)).
+Al revisar aparece la opción «Enviar esta importación también a Bluecoins», encendida si algún movimiento puede ir; se puede apagar en cada importación. La API no envía nada si no se le pide. Solo sale con la plantilla y con el envío encendido ([ADR-026](../adr/ADR-026-escribir-en-bluecoins.md)).
 
 - Antes de confirmar dice cuántos irán, cuántos esperan a su fecha y cuáles no van, con el motivo y su línea (`bluecoins` en el detalle de la importación).
 - `POST W/imports/{id}/commit?sendToBluecoins=true` lo guarda en `ImportSession.SendsToBluecoins`. Desde ahí siguen las mismas reglas que lo registrado a mano.
