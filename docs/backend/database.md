@@ -67,7 +67,7 @@ La base contiene datos financieros, los hashes de las contraseñas y las claves 
 
 <!-- generated:start -->
 
-> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270102024917_ImportSendsToBluecoins`.
+> Generado por `finanzas-hub-api/tools/update-db-docs.mjs` desde `AppDbContextModelSnapshot.cs`. No editar a mano entre las marcas. Última migración: `20270102025850_ImportUndo`.
 
 **53 tablas** en 12 esquemas, **64 índices** secundarios, **29 claves foráneas** y **55 restricciones CHECK**.
 
@@ -1672,6 +1672,7 @@ erDiagram
         integer record_count
         boolean sends_to_bluecoins
         varchar status
+        timestamptz undone_at
         xid xmin
         uuid workspace_id "ref"
     }
@@ -1906,6 +1907,7 @@ A file of movements a person uploaded, from the moment it is read until its move
 | `record_count` | integer | no |  |
 | `sends_to_bluecoins` | boolean | no |  |
 | `status` | character varying(16) | no |  |
+| `undone_at` | timestamp with time zone | sí |  |
 | `xmin` | xid | no | concurrencia optimista |
 | `workspace_id` | uuid | no | ref. → `workspaces.workspaces` (sin FK) |
 
@@ -1918,7 +1920,7 @@ A file of movements a person uploaded, from the moment it is read until its move
 | Restricción CHECK | Condición |
 |---|---|
 | `ck_import_sessions_format` | `format IN ('Csv', 'Bluecoins', 'Ofx', 'Xlsx', 'Template')` |
-| `ck_import_sessions_status` | `status IN ('Review', 'Committed')` |
+| `ck_import_sessions_status` | `status IN ('Review', 'Committed', 'Undone')` |
 
 #### `integrations.bluecoins_accounts`
 

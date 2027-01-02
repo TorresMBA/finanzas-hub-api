@@ -107,6 +107,9 @@ La primera vez, con el segundo celular y datos inventados.
 | 3.27 ★ | Importa sin encender la opción | No llega nada al celular ni sale en «Ver lo que va a tu celular» |
 | 3.28 ★ | Sube otra plantilla, enciende la opción e importa. Abre Bluecoins unos minutos después | Aparecen una sola vez y los saldos cuadran |
 | 3.29 | Sube un extracto de banco | No ofrece enviarlo |
+| 3.30 ★ | Abre en el historial una importación que no se haya enviado a Bluecoins y pulsa «Deshacer importación» | Pregunta antes. Al aceptar, sus movimientos quedan anulados, los saldos vuelven a como estaban y la importación sale «Deshecha» |
+| 3.31 | Vuelve a subir el mismo archivo | Entra todo como nuevo, sin duplicados |
+| 3.32 ★ | Abre la importación que enviaste a Bluecoins en la 3.28 | No deja deshacerla y dice por qué |
 
 ## 4. Gastos compartidos y «Tu círculo» (1.2.0)
 

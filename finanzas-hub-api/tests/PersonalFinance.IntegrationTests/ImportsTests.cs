@@ -247,6 +247,49 @@ public class ImportsTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Undoing_an_import_voids_all_of_it_at_once_and_it_can_come_in_again()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var (bcp, cash) = ((await brian.OpenAccountAsync("BCP", 1000m)).Id(), (await brian.OpenAccountAsync("Efectivo")).Id());
+        await brian.SpendAsync(bcp, 10m, description: "A mano", occurredOn: "2026-12-03");
+        const string File = "Fecha,Tipo,Nombre,Importe,Categoría,Cuenta,Cuenta destino,Nota,Etiquetas\n"
+            + "03/12/2026,Gasto,Mercado,80,Supermercado,BCP,,,\n03/12/2026,Ingreso,Sueldo,500,Sueldo,BCP,,,\n03/12/2026,Transferencia,Retiro,200,,BCP,Efectivo,,";
+        var importId = (await ReadAsync(await UploadAsync(brian, File))).GetProperty("import").Id();
+
+        Task<HttpResponseMessage> UndoAsync(TestAccount person, string key)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, Url(person, $"/{importId}/undo"));
+            request.Headers.Add(ApiControllerBase.IdempotencyKeyHeader, key);
+            return person.Client.SendAsync(request);
+        }
+
+        Assert.Equal("imports.not_committed", await Accounts.CodeOfAsync(await UndoAsync(brian, "antes")));
+        var undo = (await ReadAsync(await CommitAsync(brian, importId))).GetProperty("undo");
+        Assert.Equal((3, JsonValueKind.Null), (undo.GetProperty("movements").GetInt32(), undo.GetProperty("block").ValueKind));
+
+        // Since then one was voided by hand and the transfer got a fee.
+        var items = (await brian.TransactionsAsync()).GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("description").GetString()!, item => item.Id());
+        await brian.Client.PostAsJsonAsync($"{Books.TransactionsUrl(brian.PersonalWorkspaceId)}/{items["Mercado"]}/void", new { reason = "Error" });
+        Assert.Equal(HttpStatusCode.OK, (await brian.EditTransferAsync(items["Retiro"], bcp, cash, 200m, occurredOn: "2026-12-03", fee: 3m)).StatusCode);
+        Assert.Equal(1000m - 10m + 500m - 203m, await brian.BalanceAsync(bcp));
+
+        var juan = await api.RegisterWithActiveWorkspaceAsync("Juan");
+        Assert.Equal(HttpStatusCode.NotFound, (await UndoAsync(juan, "ajena")).StatusCode);
+
+        // What was registered by hand stays. Asking twice is asking once.
+        var undone = await ReadAsync(await UndoAsync(brian, "deshacer"));
+        Assert.Equal(HttpStatusCode.OK, (await UndoAsync(brian, "deshacer")).StatusCode);
+        Assert.Equal("undone", undone.GetProperty("import").GetProperty("status").GetString());
+        Assert.All(undone.GetProperty("records").EnumerateArray(), record => Assert.Equal("undone", record.GetProperty("state").GetString()));
+        Assert.Equal((990m, 0m), (await brian.BalanceAsync(bcp), await brian.BalanceAsync(cash)));
+        Assert.Equal("imports.not_committed", await Accounts.CodeOfAsync(await UndoAsync(brian, "otra vez")));
+        Assert.Equal("imports.already_committed", await Accounts.CodeOfAsync(await CommitAsync(brian, importId)));
+
+        // Nothing of it is in the ledger, so the same file is all new.
+        Assert.Equal((3, 0, 0, 0, 0), Counts(await ReadAsync(await UploadAsync(brian, File))));
+    }
+
+    [Fact]
     public async Task A_rule_written_during_the_review_classifies_the_lines_still_without_category_and_leaves_the_rest_alone()
     {
         var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");

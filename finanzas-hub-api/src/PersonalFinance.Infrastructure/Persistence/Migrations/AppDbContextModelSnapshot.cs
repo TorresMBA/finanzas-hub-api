@@ -1224,6 +1224,10 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
 
+                    b.Property<DateTimeOffset?>("UndoneAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("undone_at");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -1244,7 +1248,7 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_import_sessions_format", "format IN ('Csv', 'Bluecoins', 'Ofx', 'Xlsx', 'Template')");
 
-                            t.HasCheckConstraint("ck_import_sessions_status", "status IN ('Review', 'Committed')");
+                            t.HasCheckConstraint("ck_import_sessions_status", "status IN ('Review', 'Committed', 'Undone')");
                         });
                 });
 

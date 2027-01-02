@@ -8,7 +8,10 @@ public enum ImportStatus
     Review,
 
     /// <summary>Its movements are in the ledger. It stays as the record of what was imported.</summary>
-    Committed
+    Committed,
+
+    /// <summary>It was confirmed and then undone: its movements are voided.</summary>
+    Undone
 }
 
 /// <summary>The kinds of account an import can open by itself. A credit card needs terms the file does not bring.</summary>
@@ -39,7 +42,10 @@ public enum ImportRecordState
 
     NeedsCategory,
     Ready,
-    Imported
+    Imported,
+
+    /// <summary>It was imported and the import was undone.</summary>
+    Undone
 }
 
 /// <summary>
@@ -89,9 +95,15 @@ public sealed class ImportSession : AggregateRoot, IOwned
 
     public DateTimeOffset? CommittedAt { get; private set; }
 
+    public DateTimeOffset? UndoneAt { get; private set; }
+
+    private ImportRecordState StateOfImported => Status == ImportStatus.Undone ? ImportRecordState.Undone : ImportRecordState.Imported;
+
     public IReadOnlyCollection<ImportAccount> Accounts => _accounts.AsReadOnly();
 
     public IReadOnlyCollection<ImportCategory> Categories => _categories.AsReadOnly();
+
+    public static readonly Error NotCommitted = Error.Conflict("imports.not_committed", "Only an import that was confirmed, and not undone yet, can be undone.");
 
     public static readonly Error AlreadyCommitted = Error.Conflict("imports.already_committed", "This import was already confirmed. It can no longer be changed.");
 
@@ -137,7 +149,7 @@ public sealed class ImportSession : AggregateRoot, IOwned
     /// <summary>Says which account of the person an account of the file is, or that a new one is to be opened for it.</summary>
     public Result MapAccount(Guid mappingId, Guid? accountId, NewAccountType? createAs)
     {
-        if (Status == ImportStatus.Committed)
+        if (Status != ImportStatus.Review)
         {
             return AlreadyCommitted;
         }
@@ -163,7 +175,7 @@ public sealed class ImportSession : AggregateRoot, IOwned
 
     public Result MapCategory(Guid mappingId, Guid? categoryId, bool create)
     {
-        if (Status == ImportStatus.Committed)
+        if (Status != ImportStatus.Review)
         {
             return AlreadyCommitted;
         }
@@ -190,7 +202,7 @@ public sealed class ImportSession : AggregateRoot, IOwned
     {
         if (record.OperationId is not null)
         {
-            return ImportRecordState.Imported;
+            return StateOfImported;
         }
 
         if (record.Error is not null)
@@ -232,7 +244,7 @@ public sealed class ImportSession : AggregateRoot, IOwned
     /// <param name="sendsToBluecoins">Its movements are also written in Bluecoins.</param>
     public Result Commit(int importedCount, bool sendsToBluecoins, DateTimeOffset now)
     {
-        if (Status == ImportStatus.Committed)
+        if (Status != ImportStatus.Review)
         {
             return AlreadyCommitted;
         }
@@ -241,6 +253,17 @@ public sealed class ImportSession : AggregateRoot, IOwned
         ImportedCount = importedCount;
         SendsToBluecoins = sendsToBluecoins;
         CommittedAt = now;
+        return Result.Success();
+    }
+
+    public Result Undo(DateTimeOffset now)
+    {
+        if (Status != ImportStatus.Committed)
+        {
+            return NotCommitted;
+        }
+
+        (Status, UndoneAt) = (ImportStatus.Undone, now);
         return Result.Success();
     }
 }

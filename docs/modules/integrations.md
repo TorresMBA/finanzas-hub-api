@@ -56,6 +56,15 @@ Al revisar aparece la opción «Enviar también a Bluecoins», apagada en cada i
 - Adelanta la siguiente revisión de la carpeta, sin esperar a que toque. Si una copia sale llena (`Bluecoins:MaxWrites`), el resto sale unos tres minutos después.
 - Un extracto de banco, un OFX o una exportación de Bluecoins nunca se envían: el celular puede tener ya esos movimientos.
 
+## Deshacer una importación (1-ene-2027)
+
+`POST W/imports/{id}/undo`, con `Idempotency-Key`, anula los movimientos de una importación confirmada, de cualquier formato. La importación queda como `Undone`, con sus líneas.
+
+- Anula todos los que sigan en pie o ninguno, también los editados después y las comisiones que se añadieron a sus transferencias. Los ya anulados a mano se quedan como están.
+- No se puede si alguno está en Bluecoins o tiene ya un ID para salir hacia allí (`imports.undo_in_bluecoins`), ni si se usa en una meta o en un gasto compartido (`ledger.import.in_use`). `undo` en el detalle lo dice antes de intentarlo.
+- Las cuentas y categorías que creó la importación se quedan. Sin movimientos en pie, el mismo archivo se puede volver a subir y todo entra como nuevo.
+- El ledger lo hace por `ILedgerImport.VoidAsync`, con una línea de auditoría para todos (`ledger.import.voided`) y sin avisos, igual que al importar.
+
 ## Bluecoins
 
 **Exportación en CSV.** Se reconoce la cabecera en español (`Nombre`, `Gastos`, `Transferir`, `Balance inicial`), además de las dos en inglés. Las mitades de una transferencia se emparejan por fecha, nombre y monto, no por orden: Bluecoins omite las cuentas ocultas y deja mitades sueltas. Un gasto en dólares desde una cuenta en soles entra en soles, con el tipo de cambio del archivo, y el monto original queda en la nota.

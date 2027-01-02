@@ -168,6 +168,27 @@ public sealed class ImportsController : ApiControllerBase
         return ToActionResult(await handler.HandleAsync(new CommitImportCommand(importId, sendToBluecoins, key), cancellationToken), Ok);
     }
 
+    /// <summary>
+    /// Voids at once every movement of a confirmed import, also the ones edited since. All of them or none: it is refused
+    /// when any is already in Bluecoins, or a goal or a shared expense depends on it. Accounts and categories it created stay.
+    /// </summary>
+    [HttpPost("imports/{importId:guid}/undo", Name = "UndoImport")]
+    [ProducesResponseType<ImportDetailResponse>(StatusCodes.Status200OK)]
+    [Problem(StatusCodes.Status400BadRequest)]
+    [Problem(StatusCodes.Status409Conflict)]
+    [Problem(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Undo(
+        Guid workspaceId, Guid importId, [FromHeader(Name = IdempotencyKeyHeader)] string? idempotencyKey,
+        [FromServices] ICommandHandler<UndoImportCommand, ImportDetailResponse> handler, CancellationToken cancellationToken)
+    {
+        if (!TryReadIdempotencyKey(idempotencyKey, out var key, out var problem))
+        {
+            return problem;
+        }
+
+        return ToActionResult(await handler.HandleAsync(new UndoImportCommand(importId, key), cancellationToken), Ok);
+    }
+
     /// <summary>Throws away an import that was not confirmed.</summary>
     [HttpDelete("imports/{importId:guid}", Name = "DiscardImport")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

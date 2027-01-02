@@ -367,7 +367,12 @@ public class BluecoinsDriveTests(ApiFixture api)
 
         Task<HttpResponseMessage> CommitAsync(JsonElement detail, bool send)
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, $"{imports}/{detail.GetProperty("import").Id()}/commit?sendToBluecoins={send}");
+            return PostAsync(detail, $"commit?sendToBluecoins={send}");
+        }
+
+        Task<HttpResponseMessage> PostAsync(JsonElement detail, string action)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"{imports}/{detail.GetProperty("import").Id()}/{action}");
             request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
             return person.Client.SendAsync(request);
         }
@@ -404,6 +409,12 @@ public class BluecoinsDriveTests(ApiFixture api)
         Assert.Equal(["52"], BluecoinsCopy.Query(api.Drive.Files(folder).Copy, "SELECT COUNT(*) FROM TRANSACTIONSTABLE"));
         Assert.Null(await WriteAsync(person));
         Assert.DoesNotContain(await OutgoingAsync(person), line => line.StartsWith("Solo aquí", StringComparison.Ordinal));
+
+        // What is there is corrected there: an import that went is not undone here.
+        var sent = await person.Client.GetFromJsonAsync<JsonElement>($"{imports}/{detail.GetProperty("import").Id()}");
+        Assert.Equal("inBluecoins", sent.GetProperty("undo").GetProperty("block").GetString());
+        Assert.Equal("imports.undo_in_bluecoins", await Accounts.CodeOfAsync(await PostAsync(detail, "undo")));
+        Assert.Equal("committed", (await person.Client.GetFromJsonAsync<JsonElement>($"{imports}/{detail.GetProperty("import").Id()}")).GetProperty("import").GetProperty("status").GetString());
 
         // With sending off it is neither offered nor taken.
         await ReadAsync(await TurnWritingAsync(person, false));

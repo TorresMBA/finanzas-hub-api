@@ -325,7 +325,7 @@ internal sealed class ReviewImportRecordHandler(IIntegrationsDb db, ImportReader
             return ImportErrors.NotFound;
         }
 
-        if (session.Status == ImportStatus.Committed)
+        if (session.Status != ImportStatus.Review)
         {
             return ImportSession.AlreadyCommitted;
         }
@@ -375,7 +375,7 @@ internal sealed class ReapplyImportRulesHandler(IIntegrationsDb db, ImportReader
             return ImportErrors.NotFound;
         }
 
-        if (session.Status == ImportStatus.Committed)
+        if (session.Status != ImportStatus.Review)
         {
             return ImportSession.AlreadyCommitted;
         }
@@ -403,7 +403,7 @@ internal sealed class CommitImportHandler(ImportReader reader, ImportSending sen
             return ImportErrors.NotFound;
         }
 
-        if (session.Status == ImportStatus.Committed)
+        if (session.Status != ImportStatus.Review)
         {
             return ImportSession.AlreadyCommitted;
         }
@@ -510,7 +510,7 @@ internal sealed class DiscardImportHandler(IIntegrationsDb db, ImportReader read
             return ImportErrors.NotFound;
         }
 
-        if (session.Status == ImportStatus.Committed)
+        if (session.Status != ImportStatus.Review)
         {
             return ImportSession.AlreadyCommitted;
         }

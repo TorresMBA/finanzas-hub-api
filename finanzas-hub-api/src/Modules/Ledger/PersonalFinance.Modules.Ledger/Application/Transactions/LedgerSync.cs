@@ -33,7 +33,7 @@ internal sealed class LedgerSync(
             .ToListAsync(cancellationToken);
 
         // The fee of a transfer, and the transfer it was charged for, are changed and voided together by the ledger.
-        var inUse = await InUseAsync(cancellationToken);
+        var inUse = await usages.InUseAsync(cancellationToken);
         inUse.UnionWith(operations.Where(operation => operation.SourceId is not null).Select(operation => operation.SourceId!.Value));
         return operations.Select(operation => Describe(operation, CanBeAdopted(operation) && !inUse.Contains(operation.Id))).ToList();
     }
@@ -52,7 +52,7 @@ internal sealed class LedgerSync(
         }
 
         var ids = operations.ConvertAll(operation => (Guid?)operation.Id);
-        var inUse = await InUseAsync(cancellationToken);
+        var inUse = await usages.InUseAsync(cancellationToken);
         inUse.UnionWith(await db.Operations.Where(fee => ids.Contains(fee.SourceId)).Select(fee => fee.SourceId!.Value).ToListAsync(cancellationToken));
         var names = await tags.GetNamesAsync(operations.SelectMany(operation => operation.Tags).Select(tag => tag.TagId).Distinct().ToList(), cancellationToken);
         return operations.ConvertAll(operation => new LedgerOutgoingMovement(
@@ -70,18 +70,8 @@ internal sealed class LedgerSync(
             operation.Tags.Select(tag => tagNames.GetValueOrDefault(tag.TagId)).OfType<string>().ToList());
     }
 
-    private async Task<HashSet<Guid>> InUseAsync(CancellationToken cancellationToken)
-    {
-        var inUse = new HashSet<Guid>();
-        foreach (var usage in usages)
-        {
-            inUse.UnionWith(await usage.OperationsInUseAsync(cancellationToken));
-        }
-
-        return inUse;
-    }
-
-    private static bool CanBeAdopted(Operation operation) => operation.SourceModule is null && operation.FundedByGoalId is null && !operation.IsBookTransferLeg;
+    /// <summary>Whether only the person decides about it: no module, goal nor other book has a say.</summary>
+    public static bool CanBeAdopted(Operation operation) => operation.SourceModule is null && operation.FundedByGoalId is null && !operation.IsBookTransferLeg;
 
     private static LedgerUnsyncedMovement Describe(Operation operation, bool canBeAdopted)
     {
@@ -232,4 +222,19 @@ internal sealed class LedgerSync(
 
     private void Record(string action, Guid operationId, Guid userId, object? before, object after) =>
         audit.Record(new AuditEntry("ledger", action, "operation", operationId) { OwnerUserId = userId, Before = before, After = after });
+}
+
+internal static class OperationUsages
+{
+    /// <summary>The movements of the person that another module points at.</summary>
+    public static async Task<HashSet<Guid>> InUseAsync(this IEnumerable<IOperationUsage> usages, CancellationToken cancellationToken)
+    {
+        var inUse = new HashSet<Guid>();
+        foreach (var usage in usages)
+        {
+            inUse.UnionWith(await usage.OperationsInUseAsync(cancellationToken));
+        }
+
+        return inUse;
+    }
 }

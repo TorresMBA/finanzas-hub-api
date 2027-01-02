@@ -54,8 +54,8 @@ Para cargar muchos movimientos sin ayuda de nadie y, si se quiere, que lleguen a
 | # | Qué | Tamaño |
 |---|---|---|
 | 1 | Plantilla de Excel con las cuentas y categorías propias en listas desplegables. **Hecho** (1-ene-2027) | M |
-| 2 | «Enviar también a Bluecoins», apagado por defecto y solo para la plantilla. Antes de confirmar dice cuántos irán y cuáles no, con su motivo. **En revisión** (1-ene-2027) | M |
-| 3 | Deshacer una importación: anula sus movimientos de una vez, mientras no se hayan enviado a Bluecoins. Para todos los formatos | M |
+| 2 | «Enviar también a Bluecoins», apagado por defecto y solo para la plantilla. Antes de confirmar dice cuántos irán y cuáles no, con su motivo. **Hecho** (1-ene-2027); falta probarlo con el celular real | M |
+| 3 | Deshacer una importación: anula sus movimientos de una vez, mientras no se hayan enviado a Bluecoins. Para todos los formatos. **Hecho** (1-ene-2027) | M |
 
 **Aceptación:** la persona carga un mes en Excel eligiendo de listas, lo ve en sus cuentas y en su celular, y volver a subir el archivo no duplica nada.
 

@@ -34,6 +34,10 @@ public sealed record LedgerImportOutcome(IReadOnlyList<Guid> OperationIds, int? 
 /// <param name="SignedAmount">Negative when the money left the account.</param>
 public sealed record LedgerEntryKey(Guid AccountId, DateOnly OccurredOn, decimal SignedAmount);
 
+/// <param name="InForce">Those not voided.</param>
+/// <param name="InUse">Of those, the ones another application, a goal or a shared expense depends on.</param>
+public sealed record LedgerImportStanding(int InForce, int InUse);
+
 /// <summary>
 /// How a file of movements enters the ledger of the current person. The movements are theirs like any they
 /// register by hand: they can edit and void them afterwards. Being history, they announce nothing: no notice of
@@ -50,4 +54,14 @@ public interface ILedgerImport
 
     /// <summary>Registers all the movements in the transaction of the caller, or none.</summary>
     Task<LedgerImportOutcome> PostAsync(IReadOnlyList<LedgerImportItem> items, CancellationToken cancellationToken);
+
+    /// <summary>What is left of some movements registered with <see cref="PostAsync"/>.</summary>
+    Task<LedgerImportStanding> GetStandingAsync(IReadOnlyCollection<Guid> operationIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Voids the ones still in force, edited or not, each transfer with its fee; or none, if something else depends on
+    /// any of them. Like registering them, it announces nothing.
+    /// </summary>
+    /// <returns>How many were voided.</returns>
+    Task<Result<int>> VoidAsync(IReadOnlyCollection<Guid> operationIds, string reason, CancellationToken cancellationToken);
 }

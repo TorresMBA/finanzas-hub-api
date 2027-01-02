@@ -55,15 +55,16 @@ public sealed record ImportCountsResponse(int Ready, int Pending, int Duplicates
 /// <param name="Records">One page of the lines of the filter, in the order of the file.</param>
 /// <param name="MatchingRecords">How many lines the filter has in all.</param>
 /// <param name="Bluecoins">What would also go to Bluecoins. Null when it cannot be asked for.</param>
+/// <param name="Undo">What undoing it would do. Null while it is not confirmed, and once there is nothing left to void.</param>
 public sealed record ImportDetailResponse(
     ImportSummaryResponse Import, ImportCountsResponse Counts, IReadOnlyList<ImportAccountResponse> Accounts, IReadOnlyList<ImportCategoryResponse> Categories,
-    IReadOnlyList<ImportRecordResponse> Records, int MatchingRecords, ImportSendingResponse? Bluecoins);
+    IReadOnlyList<ImportRecordResponse> Records, int MatchingRecords, ImportSendingResponse? Bluecoins, ImportUndoResponse? Undo);
 
 /// <summary>
 /// Reads imports and decides where each line stands. Everything read is already limited to the current person,
 /// whose imports, like their ledger, live in their personal workspace.
 /// </summary>
-internal sealed class ImportReader(IIntegrationsDb db, ILedgerQueries ledgerQueries, ILedgerImport ledger, ImportSending sending, ICurrentUser currentUser, IBook workspace)
+internal sealed class ImportReader(IIntegrationsDb db, ILedgerQueries ledgerQueries, ILedgerImport ledger, ImportSending sending, ImportUndoing undoing, ICurrentUser currentUser, IBook workspace)
 {
     public const int PageSize = 100;
 
@@ -133,7 +134,7 @@ internal sealed class ImportReader(IIntegrationsDb db, ILedgerQueries ledgerQuer
             "duplicate" => [ImportRecordState.Duplicate],
             "excluded" => [ImportRecordState.Excluded],
             "invalid" => [ImportRecordState.Invalid],
-            "imported" => [ImportRecordState.Imported],
+            "imported" => [ImportRecordState.Imported, ImportRecordState.Undone],
             _ => null
         };
         var matching = states.Where(row => shown is null || shown.Contains(row.State)).ToList();
@@ -141,7 +142,7 @@ internal sealed class ImportReader(IIntegrationsDb db, ILedgerQueries ledgerQuer
             Summarize(session),
             new ImportCountsResponse(
                 Count(ImportRecordState.Ready), Count(pending), Count(ImportRecordState.Duplicate), Count(ImportRecordState.Excluded), Count(ImportRecordState.Invalid),
-                Count(ImportRecordState.Imported)),
+                Count(ImportRecordState.Imported, ImportRecordState.Undone)),
             session.Accounts
                 .Select(account => new ImportAccountResponse(
                     account.Id, account.SourceName, account.Currency, account.AccountId, account.CreateAs,
@@ -156,7 +157,8 @@ internal sealed class ImportReader(IIntegrationsDb db, ILedgerQueries ledgerQuer
                 .ThenBy(category => category.SourceName, StringComparer.InvariantCultureIgnoreCase).ToList(),
             matching.Skip(Math.Max(0, offset)).Take(PageSize).Select(row => Describe(session, row.Record, row.State)).ToList(),
             matching.Count,
-            await sending.PreviewAsync(session, states.Where(row => row.State == ImportRecordState.Ready).Select(row => row.Record).ToList(), currencies, cancellationToken));
+            await sending.PreviewAsync(session, states.Where(row => row.State == ImportRecordState.Ready).Select(row => row.Record).ToList(), currencies, cancellationToken),
+            await undoing.PreviewAsync(session, records, cancellationToken));
     }
 
     private static ImportRecordResponse Describe(ImportSession session, ImportRecord record, ImportRecordState state) => new(

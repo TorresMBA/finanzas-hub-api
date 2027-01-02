@@ -8452,6 +8452,103 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/imports/{importId}/undo": {
+      "post": {
+        "tags": [
+          "Imports"
+        ],
+        "operationId": "UndoImport",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "importId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/categorization-rules": {
       "get": {
         "tags": [
@@ -16034,7 +16131,8 @@
           "categories",
           "records",
           "matchingRecords",
-          "bluecoins"
+          "bluecoins",
+          "undo"
         ],
         "type": "object",
         "properties": {
@@ -16077,6 +16175,16 @@
               },
               {
                 "$ref": "#/components/schemas/ImportSendingResponse"
+              }
+            ]
+          },
+          "undo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImportUndoResponse"
               }
             ]
           }
@@ -16231,7 +16339,8 @@
           "currencyMismatch",
           "needsCategory",
           "ready",
-          "imported"
+          "imported",
+          "undone"
         ]
       },
       "ImportSendingResponse": {
@@ -16269,7 +16378,8 @@
       "ImportStatus": {
         "enum": [
           "review",
-          "committed"
+          "committed",
+          "undone"
         ]
       },
       "ImportSummaryResponse": {
@@ -16328,6 +16438,40 @@
           },
           "sendsToBluecoins": {
             "type": "boolean"
+          }
+        }
+      },
+      "ImportUndoBlock": {
+        "enum": [
+          "inBluecoins",
+          "usedElsewhere",
+          null
+        ]
+      },
+      "ImportUndoResponse": {
+        "required": [
+          "movements",
+          "block"
+        ],
+        "type": "object",
+        "properties": {
+          "movements": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "block": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImportUndoBlock"
+              }
+            ]
           }
         }
       },
