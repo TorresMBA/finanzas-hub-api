@@ -99,6 +99,9 @@ public static class DependencyInjection
         services.AddScoped<IEmailDispatcher, EmailDispatcher>();
         services.AddSingleton<ISpreadsheets, ClosedXmlSpreadsheets>();
         services.AddSingleton<IBluecoinsBackups, SqliteBluecoinsBackups>();
+        services.AddSingleton<IBluecoinsWriter, SqliteBluecoinsWriter>();
+        services.AddSingleton(new BluecoinsWritingLimits(
+            Math.Max(configuration.GetValue("Bluecoins:MaxWrites", 50), 1), TimeSpan.FromSeconds(Math.Max(configuration.GetValue("Bluecoins:QuietSeconds", 120), 0))));
         services.AddSingleton(new BluecoinsLimits(configuration.GetValue("Bluecoins:MaxRemovals", 20), configuration.GetValue("Bluecoins:MaxRemovalPercent", 5)));
         services.AddSingleton(new BluecoinsSchedule(
             TimeSpan.FromMinutes(Math.Max(configuration.GetValue("Bluecoins:CheckMinutes", 30), 1)), TimeSpan.FromHours(Math.Max(configuration.GetValue("Bluecoins:StaleHours", 48), 1))));

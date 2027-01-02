@@ -61,31 +61,34 @@ internal sealed class GoogleAccessTokens(GoogleServiceAccount account, IClock cl
     /// <summary>Fixed, and not in the configuration: what is signed with the key must not go anywhere else.</summary>
     private static readonly Uri TokenAddress = new UriBuilder(Uri.UriSchemeHttps, "oauth2.googleapis.com") { Path = "token" }.Uri;
 
-    /// <summary>To read, and nothing else.</summary>
-    private const string Scope = "https://www.googleapis.com/auth/drive.readonly";
+    /// <summary>To read, and nothing else. It is the one used for everything but leaving a new copy.</summary>
+    private const string ReadScope = "https://www.googleapis.com/auth/drive.readonly";
+
+    private const string WriteScope = "https://www.googleapis.com/auth/drive";
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private (string Value, DateTimeOffset Until)? _token;
+    private readonly Dictionary<string, (string Value, DateTimeOffset Until)> _tokens = [];
 
-    public async Task<string> GetAsync(HttpClient http, CancellationToken cancellationToken)
+    public async Task<string> GetAsync(HttpClient http, bool toWrite, CancellationToken cancellationToken)
     {
+        var scope = toWrite ? WriteScope : ReadScope;
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            if (_token is { } current && current.Until > clock.UtcNow)
+            if (_tokens.TryGetValue(scope, out var current) && current.Until > clock.UtcNow)
             {
                 return current.Value;
             }
 
             using var content = new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["grant_type"] = "urn:ietf:params:oauth:grant-type:jwt-bearer", ["assertion"] = Assertion()
+                ["grant_type"] = "urn:ietf:params:oauth:grant-type:jwt-bearer", ["assertion"] = Assertion(scope)
             });
             using var response = await http.PostAsync(TokenAddress, content, cancellationToken);
             response.EnsureSuccessStatusCode();
             var answer = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
             var token = answer.GetProperty("access_token").GetString()!;
-            _token = (token, clock.UtcNow.AddSeconds(answer.GetProperty("expires_in").GetInt32()).AddMinutes(-5));
+            _tokens[scope] = (token, clock.UtcNow.AddSeconds(answer.GetProperty("expires_in").GetInt32()).AddMinutes(-5));
             return token;
         }
         finally
@@ -94,16 +97,21 @@ internal sealed class GoogleAccessTokens(GoogleServiceAccount account, IClock cl
         }
     }
 
-    public void Forget() => _token = null;
+    public async Task ForgetAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        _tokens.Clear();
+        _gate.Release();
+    }
 
     public void Dispose() => _gate.Dispose();
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Security", "S5542", Justification = "It signs, it does not encrypt, and RS256 with this padding is the only signature Google takes here.")]
-    private string Assertion()
+    private string Assertion(string scope)
     {
         var now = clock.UtcNow.ToUnixTimeSeconds();
-        var signed = $"{Encode(new { alg = "RS256", typ = "JWT" })}.{Encode(new { iss = account.Email, scope = Scope, aud = TokenAddress.AbsoluteUri, iat = now, exp = now + 3600 })}";
+        var signed = $"{Encode(new { alg = "RS256", typ = "JWT" })}.{Encode(new { iss = account.Email, scope, aud = TokenAddress.AbsoluteUri, iat = now, exp = now + 3600 })}";
         using var rsa = RSA.Create();
         rsa.ImportFromPem(account.PrivateKey);
         return $"{signed}.{Base64Url.EncodeToString(rsa.SignData(System.Text.Encoding.ASCII.GetBytes(signed), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))}";
@@ -113,7 +121,8 @@ internal sealed class GoogleAccessTokens(GoogleServiceAccount account, IClock cl
 }
 
 /// <summary>
-/// Reads the folders of Google Drive shared with the service account. Every failure is either that the folder is not
+/// Reads the folders of Google Drive shared with the service account, and leaves a new copy in the ones shared to edit.
+/// Every failure is either that the folder is not
 /// shared or that Google did not answer; what is inside a folder never reaches the logs.
 /// </summary>
 internal sealed class GoogleBluecoinsDrive(HttpClient http, GoogleServiceAccount account, GoogleAccessTokens tokens, ILogger<GoogleBluecoinsDrive> logger) : IBluecoinsDrive
@@ -124,6 +133,10 @@ internal sealed class GoogleBluecoinsDrive(HttpClient http, GoogleServiceAccount
     private const string SyncFolder = "QuickSync";
 
     private const string CopyName = "bluecoins.fydb";
+
+    private const string TrackerName = "tracker_file";
+
+    private const string FileFields = "id,mimeType,modifiedTime,md5Checksum,capabilities(canModifyContent)";
 
     public string? ReaderEmail => account.Email;
 
@@ -148,6 +161,70 @@ internal sealed class GoogleBluecoinsDrive(HttpClient http, GoogleServiceAccount
 
     public async Task<Result<BluecoinsDriveFile?>> FindCopyAsync(string folderId, CancellationToken cancellationToken)
     {
+        var found = await FindAsync(folderId, CopyName, cancellationToken);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        return found.Value is { } copy ? Describe(copy) : (BluecoinsDriveFile?)null;
+    }
+
+    public async Task<Result<BluecoinsDriveTarget?>> FindTargetAsync(string folderId, CancellationToken cancellationToken)
+    {
+        var copy = await FindAsync(folderId, CopyName, cancellationToken);
+        var tracker = copy.IsFailure ? copy : await FindAsync(folderId, TrackerName, cancellationToken);
+        if (tracker.IsFailure)
+        {
+            return tracker.Error;
+        }
+
+        return copy.Value is { } content && tracker.Value is { } mark
+            ? new BluecoinsDriveTarget(Describe(content), Describe(mark), content.Capabilities.CanModifyContent && mark.Capabilities.CanModifyContent)
+            : (BluecoinsDriveTarget?)null;
+    }
+
+    public async Task<Result<BluecoinsDriveFile>> ReplaceAsync(
+        BluecoinsDriveTarget target, string folderId, byte[] content, byte[] tracker, CancellationToken cancellationToken)
+    {
+        // Google cannot be told to write only if nobody did: looking right before and right after leaves the smallest gap there can be.
+        var now = await FindTargetAsync(folderId, cancellationToken);
+        if (now.IsFailure)
+        {
+            return now.Error;
+        }
+
+        if (now.Value is not { } current || current.Copy.Id != target.Copy.Id || current.Copy.Hash != target.Copy.Hash || current.Tracker.Hash != target.Tracker.Hash)
+        {
+            return IBluecoinsDrive.Changed;
+        }
+
+        // In the order of the app. Until the tracker changes, no phone looks at the copy.
+        var left = await OverwriteAsync(target.Copy.Id, content, cancellationToken);
+        if (left.IsFailure)
+        {
+            return left.Error;
+        }
+
+        var marked = await OverwriteAsync(target.Tracker.Id, tracker, cancellationToken);
+        if (marked.IsFailure)
+        {
+            return marked.Error;
+        }
+
+        now = await FindTargetAsync(folderId, cancellationToken);
+        if (now.IsFailure)
+        {
+            return now.Error;
+        }
+
+        return now.Value is { } end && end.Copy.Hash == left.Value.Md5Checksum && end.Tracker.Hash == marked.Value.Md5Checksum ? end.Copy : IBluecoinsDrive.Changed;
+    }
+
+    private static BluecoinsDriveFile Describe(DriveFile file) => new(file.Id, file.Md5Checksum!, file.ModifiedTime);
+
+    private async Task<Result<DriveFile?>> FindAsync(string folderId, string name, CancellationToken cancellationToken)
+    {
         var shared = await OpenAsync(folderId, cancellationToken);
         if (shared.IsFailure)
         {
@@ -164,7 +241,7 @@ internal sealed class GoogleBluecoinsDrive(HttpClient http, GoogleServiceAccount
         var copies = new List<DriveFile>();
         foreach (var folder in inside.Value.Where(file => file.MimeType == FolderType).Select(file => file.Id).Append(folderId))
         {
-            var files = await ListAsync(folder, CopyName, cancellationToken);
+            var files = await ListAsync(folder, name, cancellationToken);
             if (files.IsFailure)
             {
                 return files.Error;
@@ -173,7 +250,7 @@ internal sealed class GoogleBluecoinsDrive(HttpClient http, GoogleServiceAccount
             copies.AddRange(files.Value.Where(file => file.Md5Checksum is not null));
         }
 
-        return copies.MaxBy(file => file.ModifiedTime) is { } copy ? new BluecoinsDriveFile(copy.Id, copy.Md5Checksum!, copy.ModifiedTime) : (BluecoinsDriveFile?)null;
+        return copies.MaxBy(file => file.ModifiedTime);
     }
 
     public async Task<Result<byte[]>> DownloadAsync(BluecoinsDriveFile file, CancellationToken cancellationToken) =>
@@ -189,16 +266,26 @@ internal sealed class GoogleBluecoinsDrive(HttpClient http, GoogleServiceAccount
     {
         var query = Uri.EscapeDataString($"'{folderId}' in parents and name = '{name}' and trashed = false");
         return await SendAsync(
-            $"files?q={query}&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=files(id,mimeType,modifiedTime,md5Checksum)",
+            $"files?q={query}&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=files({FileFields})",
             async content => (await content.ReadFromJsonAsync<DriveFiles>(cancellationToken))!.Files, cancellationToken);
     }
 
-    private async Task<Result<T>> SendAsync<T>(string path, Func<HttpContent, Task<T>> read, CancellationToken cancellationToken)
+    private Task<Result<DriveFile>> OverwriteAsync(string fileId, byte[] content, CancellationToken cancellationToken) => SendAsync(
+        $"/upload/drive/v3/files/{Uri.EscapeDataString(fileId)}?uploadType=media&supportsAllDrives=true&fields={FileFields}",
+        async answer => (await answer.ReadFromJsonAsync<DriveFile>(cancellationToken))!, cancellationToken, content);
+
+    /// <param name="upload">What to leave in the file; null only reads.</param>
+    private async Task<Result<T>> SendAsync<T>(string path, Func<HttpContent, Task<T>> read, CancellationToken cancellationToken, byte[]? upload = null)
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, path);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await tokens.GetAsync(http, cancellationToken));
+            using var request = new HttpRequestMessage(upload is null ? HttpMethod.Get : HttpMethod.Patch, path);
+            if (upload is not null)
+            {
+                request.Content = new ByteArrayContent(upload) { Headers = { ContentType = new MediaTypeHeaderValue("application/octet-stream") } };
+            }
+
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await tokens.GetAsync(http, upload is not null, cancellationToken));
             using var response = await http.SendAsync(request, cancellationToken);
             if (response.IsSuccessStatusCode)
             {
@@ -212,7 +299,7 @@ internal sealed class GoogleBluecoinsDrive(HttpClient http, GoogleServiceAccount
 
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
-                tokens.Forget();
+                await tokens.ForgetAsync(cancellationToken);
             }
 
             // 403 is not "not shared", which Google answers as 404: it is the quota, or the API turned off in the project.
@@ -228,5 +315,10 @@ internal sealed class GoogleBluecoinsDrive(HttpClient http, GoogleServiceAccount
 
     private sealed record DriveFiles(List<DriveFile> Files);
 
-    private sealed record DriveFile(string Id, string MimeType, DateTimeOffset ModifiedTime, string? Md5Checksum);
+    private sealed record DriveFile(string Id, string MimeType, DateTimeOffset ModifiedTime, string? Md5Checksum)
+    {
+        public DriveCapabilities Capabilities { get; init; } = new(false);
+    }
+
+    private sealed record DriveCapabilities(bool CanModifyContent);
 }

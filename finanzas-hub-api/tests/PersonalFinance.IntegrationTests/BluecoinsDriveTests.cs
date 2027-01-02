@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalFinance.BuildingBlocks.Application.Messaging;
 using PersonalFinance.BuildingBlocks.Application.Security;
+using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Infrastructure.Persistence;
 using PersonalFinance.Infrastructure.Security;
 using PersonalFinance.IntegrationTests.Support;
@@ -73,6 +74,46 @@ public class BluecoinsDriveTests(ApiFixture api)
         return (await ActAsync(services => services.GetRequiredService<ICommandHandler<RecordBluecoinsCheckCommand, BluecoinsCheck>>().HandleAsync(
             new RecordBluecoinsCheckCommand(fetch, synced is { IsSuccess: true } ? synced.Value : null, synced is { IsFailure: true } ? synced.Error : null),
             CancellationToken.None))).Value;
+    }
+
+    /// <summary>The second half of that minute: writing in their Bluecoins. Nothing when there is nothing to send.</summary>
+    /// <param name="before">What happens in the cloud just before the copy is left there.</param>
+    private async Task<BluecoinsWrite?> WriteAsync(TestAccount person, Action? before = null)
+    {
+        var people = await api.ExecuteAsync(services => services.GetRequiredService<IQueryHandler<ListBluecoinsPeopleQuery, IReadOnlyList<WorkspaceMembershipInfo>>>()
+            .HandleAsync(new ListBluecoinsPeopleQuery(), CancellationToken.None));
+        var membership = people.Value.Single(candidate => candidate.UserId == person.UserId);
+
+        Task<Result<TResponse>> AskAsync<TQuery, TResponse>(TQuery query) where TQuery : IQuery<TResponse> =>
+            ActAsync(services => services.GetRequiredService<IQueryHandler<TQuery, TResponse>>().HandleAsync(query, CancellationToken.None));
+
+        Task<Result<TResponse>> DoAsync<TCommand, TResponse>(TCommand command) where TCommand : ICommand<TResponse> =>
+            ActAsync(services => services.GetRequiredService<ICommandHandler<TCommand, TResponse>>().HandleAsync(command, CancellationToken.None));
+
+        Task<T> ActAsync<T>(Func<IServiceProvider, Task<T>> action) => api.ExecuteAsync(services =>
+        {
+            var actor = services.GetRequiredService<IActorContextInitializer>();
+            actor.ActAs(membership.UserId, ActorType.System, "Worker");
+            actor.EnterWorkspace(membership);
+            return action(services);
+        });
+
+        var draft = await AskAsync<DraftBluecoinsCopyQuery, BluecoinsDraft?>(new DraftBluecoinsCopyQuery());
+        if (draft is { IsSuccess: true, Value: null })
+        {
+            return null;
+        }
+
+        Result<BluecoinsParcel?> packed = draft.IsFailure ? draft.Error : await DoAsync<PackBluecoinsCopyCommand, BluecoinsParcel?>(new PackBluecoinsCopyCommand(draft.Value!));
+        if (packed is { IsSuccess: true, Value: null })
+        {
+            return null;
+        }
+
+        before?.Invoke();
+        Result<BluecoinsCopyInfo> left = packed.IsFailure ? packed.Error : await AskAsync<SendBluecoinsParcelQuery, BluecoinsCopyInfo>(new SendBluecoinsParcelQuery(packed.Value!));
+        return (await DoAsync<RecordBluecoinsWriteCommand, BluecoinsWrite>(
+            new RecordBluecoinsWriteCommand(packed.IsSuccess ? packed.Value : null, left.IsSuccess ? left.Value : null, left.IsFailure ? left.Error : null))).Value;
     }
 
     /// <summary>Connects a folder shared with the reader, showing it is theirs.</summary>
@@ -214,5 +255,166 @@ public class BluecoinsDriveTests(ApiFixture api)
         Assert.Equal(BluecoinsCheck.Synced, await TickAsync(brian));
         Assert.Equal(BluecoinsCheck.Unchanged, await TickAsync(brian, later: true));
         Assert.Single(await NoticesAsync(brian), title => title == "Bluecoins no envía copias");
+    }
+
+    /// <summary>When the phone was last changed, in the copies of these tests.</summary>
+    private static readonly long Change = DateTimeOffset.UtcNow.AddHours(-10).ToUnixTimeMilliseconds();
+
+    private static readonly string Today = DateTimeOffset.UtcNow.AddHours(-5).ToString("yyyy-MM-dd");
+
+    private sealed record Writing(TestAccount Person, string Folder, Guid Bank, Guid Savings);
+
+    private static async Task<HttpResponseMessage> TurnWritingAsync(TestAccount person, bool isEnabled) => await person.Client.PutAsJsonAsync(Url(person, "/writing"), new { isEnabled });
+
+    /// <summary>What goes to the phone, like "Almuerzo Sent", in order.</summary>
+    private static async Task<List<string>> OutgoingAsync(TestAccount person) => (await person.Client.GetFromJsonAsync<JsonElement>(Url(person, "/outgoing"))).EnumerateArray()
+        .Select(item => $"{item.GetProperty("description").GetString()} {item.GetProperty("state").GetString()}").Order(StringComparer.Ordinal).ToList();
+
+    private void UploadFromPhone(string folder, byte[] copy, long change, int hoursAgo) =>
+        api.Drive.Upload(folder, copy, DateTimeOffset.UtcNow.AddHours(-hoursAgo), BluecoinsCopy.Tracker(change, 1, change + 5000));
+
+    /// <summary>A person already synchronised with a copy of one expense, who writes in it what they register from now on.</summary>
+    private async Task<Writing> StartWritingAsync()
+    {
+        var person = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var (bank, savings) = ((await person.OpenAccountAsync("BCP")).Id(), (await person.OpenAccountAsync("Ahorro")).Id());
+        var (food, salary) = (await person.CategoryIdAsync("Supermercado"), await person.CategoryIdAsync("Sueldo"));
+        var folder = await ConnectOwnAsync(person);
+        await person.Client.PutAsJsonAsync($"/api/v1/workspaces/{person.PersonalWorkspaceId}/bluecoins/mappings", new
+        {
+            accounts = new[] { new { externalId = "1", accountId = bank }, new { externalId = "2", accountId = savings } },
+            categories = Categories.Select(id => new { externalId = id, isIncome = id == "9", categoryId = id == "9" ? salary : food })
+        });
+        UploadFromPhone(folder, BluecoinsCopy.FromPhone(Change, new BluecoinsRow(1, 3, -10m, Day: Today)), Change, 6);
+        await ReadAsync(await AskAsync(person, new { }));
+        Assert.Equal(BluecoinsCheck.Synced, await TickAsync(person));
+        await person.SpendAsync(bank, 99m, description: "Antes de activarlo", occurredOn: Today);
+
+        // Shared only to read, it says so at once instead of with the first expense that does not arrive.
+        Assert.Equal("bluecoins.folder_read_only", await Accounts.CodeOfAsync(await TurnWritingAsync(person, true)));
+        api.Drive.ShareToEdit(folder);
+        Assert.True((await ReadAsync(await TurnWritingAsync(person, true))).GetProperty("isWriting").GetBoolean());
+        Assert.Null(await WriteAsync(person));
+        return new Writing(person, folder, bank, savings);
+    }
+
+    [Fact]
+    public async Task What_is_registered_here_reaches_the_phone_as_if_it_had_been_registered_there_and_comes_back_once()
+    {
+        var (person, folder, bank, savings) = await StartWritingAsync();
+        var stranger = await api.RegisterWithActiveWorkspaceAsync("Juan");
+        await person.SpendAsync(bank, 12.5m, description: "Almuerzo", occurredOn: Today, tags: ["trabajo"], note: "con amigos");
+        await person.EarnAsync(bank, 500m, description: "Sueldo de enero", occurredOn: Today);
+        Assert.Equal(HttpStatusCode.Created, (await person.PostTransferAsync(bank, savings, 40m, occurredOn: Today, description: "Al ahorro")).StatusCode);
+        await person.SpendAsync(bank, 7m, "Transporte", "Sin categoría allá", Today);
+        Assert.Equal(["Al ahorro Waiting", "Almuerzo Waiting", "Sin categoría allá NeedsCategory", "Sueldo de enero Waiting"], await OutgoingAsync(person), StringComparer.OrdinalIgnoreCase);
+
+        var original = api.Drive.Files(folder).Copy;
+        Assert.Equal(BluecoinsWrite.Written, await WriteAsync(person));
+        var (copy, tracker) = api.Drive.Files(folder);
+
+        // As its app stores each kind, and dated a millisecond after the phone, never later.
+        Assert.Equal(
+            [
+                $"Almuerzo|-12500000|3|8|1|1|con amigos|0|1|6|-|0|1|{Today}", $"Sueldo de enero|500000000|4|9|1|1||0|1|6|-|0|1|{Today}", $"Al ahorro|-40000000|5|3|1|2||0|1|6|0|0|0|{Today}",
+                $"Al ahorro|40000000|5|3|2|1||0|2|6|-1|0|0|{Today}"
+            ],
+            BluecoinsCopy.Query(copy, """
+                SELECT itemName, amount, transactionTypeID, categoryID, accountID, accountPairID, notes, status, accountReference, deletedTransaction, transferGroupID - transactionsTableID,
+                    creditCardInstallment, uidPairID = transactionsTableID, substr(date, 1, 10)
+                FROM TRANSACTIONSTABLE JOIN ITEMTABLE ON itemTableID = itemID WHERE transactionsTableID > 1 ORDER BY transactionsTableID
+                """));
+        Assert.Equal(["trabajo"], BluecoinsCopy.Query(copy, "SELECT labelName FROM LABELSTABLE"));
+        Assert.Equal([$"{Change + 1}"], BluecoinsCopy.Query(copy, "SELECT defaultSettings FROM SETTINGSTABLE WHERE settingsTableID = 7"));
+        Assert.Equal(BluecoinsCopy.Tracker(Change + 1, 5, Change + 5001), tracker);
+        Assert.Equal(original[18..20], copy[18..20]);
+
+        // Its own copy is not a new one, and there is nothing else to send.
+        Assert.Equal(BluecoinsCheck.Unchanged, await TickAsync(person, later: true));
+        Assert.Null(await WriteAsync(person));
+        Assert.Equal(["Al ahorro Sent", "Almuerzo Sent", "Sin categoría allá NeedsCategory", "Sueldo de enero Sent"], await OutgoingAsync(person), StringComparer.OrdinalIgnoreCase);
+        var balance = await person.BalanceAsync(bank);
+
+        // The phone took it, corrected one and added another: what was sent is recognised, and nothing is registered twice.
+        var change = Change + 60_000;
+        UploadFromPhone(
+            folder,
+            BluecoinsCopy.Edit(
+                copy, change,
+                $"UPDATE TRANSACTIONSTABLE SET amount = -13500000 WHERE amount = -12500000; INSERT INTO TRANSACTIONSTABLE SELECT 2, itemID, 2, -2000000, transactionCurrency, 1, date, 3, 8, 1, '', 6, NULL, NULL, 1, 0, 1, NULL, 0 FROM TRANSACTIONSTABLE WHERE transactionsTableID = 1;"),
+            change, 2);
+        Assert.Equal(BluecoinsCheck.Synced, await TickAsync(person, later: true));
+        Assert.Equal(["Sin categoría allá NeedsCategory"], await OutgoingAsync(person), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(balance - 3m, await person.BalanceAsync(bank));
+
+        // The copy from before is kept for who it is of, and nobody else.
+        var kept = (await person.Client.GetFromJsonAsync<JsonElement>(Url(person, "/originals"))).EnumerateArray().Single().Id();
+        Assert.Equal(original, await person.Client.GetByteArrayAsync(Url(person, $"/originals/{kept}")));
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.Client.GetAsync(Url(stranger, $"/originals/{kept}"))).StatusCode);
+        Assert.Empty(await OutgoingAsync(stranger));
+        Assert.Equal("bluecoins.not_connected", await Accounts.CodeOfAsync(await TurnWritingAsync(stranger, true)));
+    }
+
+    [Fact]
+    public async Task When_the_phone_wins_nothing_of_it_is_lost_and_what_was_sent_goes_again_with_the_same_id()
+    {
+        var (person, folder, bank, _) = await StartWritingAsync();
+        await person.SpendAsync(bank, 12.5m, description: "Almuerzo", occurredOn: Today);
+        var phone = api.Drive.Files(folder).Copy;
+
+        // It changes just before writing: it is left as the phone put it.
+        var (first, second) = (Change + 60_000, Change + 120_000);
+        var offline = BluecoinsCopy.Edit(phone, first, "INSERT INTO TRANSACTIONSTABLE SELECT 2, itemID, 2, -4440000, transactionCurrency, 1, date, 3, 8, 1, '', 6, NULL, NULL, 1, 0, 1, NULL, 0 FROM TRANSACTIONSTABLE;");
+        Assert.Equal(BluecoinsWrite.Postponed, await WriteAsync(person, before: () =>
+        {
+            UploadFromPhone(folder, offline, first, 5);
+            api.Drive.ShareToEdit(folder);
+        }));
+        Assert.Equal(offline, api.Drive.Files(folder).Copy);
+        Assert.Equal(BluecoinsCheck.Synced, await TickAsync(person, later: true));
+        Assert.Equal(BluecoinsWrite.Written, await WriteAsync(person));
+        var sent = Ids();
+
+        // Without having seen it, the phone uploads its own over it.
+        UploadFromPhone(folder, BluecoinsCopy.Edit(offline, second, "UPDATE TRANSACTIONSTABLE SET amount = -5000000 WHERE transactionsTableID = 2;"), second, 4);
+        Assert.Equal(BluecoinsCheck.Synced, await TickAsync(person, later: true));
+        Assert.Equal(["Almuerzo Waiting"], await OutgoingAsync(person), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(BluecoinsWrite.Written, await WriteAsync(person));
+        Assert.Equal(sent, Ids());
+        Assert.Equal(["-5000000"], BluecoinsCopy.Query(api.Drive.Files(folder).Copy, "SELECT amount FROM TRANSACTIONSTABLE WHERE transactionsTableID = 2"));
+        Assert.Equal(-10m - 99m - 12.5m - 5m, await person.BalanceAsync(bank));
+
+        IReadOnlyList<string> Ids() => BluecoinsCopy.Query(api.Drive.Files(folder).Copy, "SELECT transactionsTableID FROM TRANSACTIONSTABLE ORDER BY transactionsTableID");
+    }
+
+    [Fact]
+    public async Task A_copy_that_is_not_known_is_not_touched_and_turning_it_off_gives_back_what_never_left()
+    {
+        var (person, folder, bank, _) = await StartWritingAsync();
+        await person.SpendAsync(bank, 12.5m, description: "Cena", occurredOn: Today);
+
+        // Something in the copy runs on its own: it can be read, but not written without knowing what it would do.
+        var change = Change + 60_000;
+        var odd = BluecoinsCopy.Edit(api.Drive.Files(folder).Copy, change, "CREATE TRIGGER extra AFTER INSERT ON ITEMTABLE BEGIN DELETE FROM LABELSTABLE; END;");
+        UploadFromPhone(folder, odd, change, 5);
+        api.Drive.ShareToEdit(folder);
+        Assert.Equal(BluecoinsCheck.Synced, await TickAsync(person, later: true));
+        Assert.Equal(BluecoinsWrite.Refused, await WriteAsync(person));
+        Assert.Equal(odd, api.Drive.Files(folder).Copy);
+        Assert.Contains("No pudimos enviar tus movimientos a Bluecoins", await NoticesAsync(person));
+
+        // Taken to be sent and stopped halfway, it is not of the person until it is turned off.
+        change += 60_000;
+        UploadFromPhone(folder, BluecoinsCopy.Edit(odd, change, "DROP TRIGGER extra;"), change, 4);
+        Assert.Equal(BluecoinsCheck.Synced, await TickAsync(person, later: true));
+        Assert.Equal(BluecoinsWrite.Unavailable, await WriteAsync(person, before: () => api.Drive.Outage(folder, true)));
+        Assert.False(await IsEditableAsync());
+        api.Drive.Outage(folder, false);
+        Assert.False((await ReadAsync(await TurnWritingAsync(person, false))).GetProperty("isWriting").GetBoolean());
+        Assert.True(await IsEditableAsync());
+        Assert.Null(await WriteAsync(person));
+
+        async Task<bool> IsEditableAsync() => (await person.TransactionsAsync()).GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("description").GetString() == "Cena").GetProperty("isEditable").GetBoolean();
     }
 }

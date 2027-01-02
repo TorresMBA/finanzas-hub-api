@@ -10,19 +10,26 @@ using System.Text.RegularExpressions;
 namespace PersonalFinance.IntegrationTests.Support;
 
 /// <summary>
-/// Google as the client sees it: it gives a token to who signs with the key of the service account, asking only to
-/// read, and answers about the folders a test declares. Any other folder does not exist, which is what Google says
+/// Google as the client sees it: it gives a token to who signs with the key of the service account, which only writes
+/// if it was asked for that, and answers about the folders a test declares. Any other folder does not exist, which is what Google says
 /// of one that is not shared.
 /// </summary>
 public sealed partial class FakeGoogleDrive : HttpMessageHandler
 {
-    private const string Token = "token-of-the-test";
+    private const string ReadToken = "token-to-read";
+    private const string WriteToken = "token-to-write";
+    private const string ReadScope = "https://www.googleapis.com/auth/drive.readonly";
+    private const string WriteScope = "https://www.googleapis.com/auth/drive";
     private const string FolderType = "application/vnd.google-apps.folder";
+
+    private const string CopyName = "bluecoins.fydb";
+    private const string TrackerName = "tracker_file";
 
     private static readonly RSA Key = RSA.Create(2048);
 
     private readonly ConcurrentDictionary<string, List<Entry>> _folders = new();
     private readonly ConcurrentDictionary<string, bool> _down = new();
+    private readonly ConcurrentDictionary<string, bool> _editable = new();
 
     public const string ReaderEmail = "lector@prueba.iam.gserviceaccount.com";
 
@@ -47,10 +54,22 @@ public sealed partial class FakeGoogleDrive : HttpMessageHandler
     /// <summary>Google stops answering about that folder, or answers again.</summary>
     public void Outage(string folderId, bool on) => _down[folderId] = on;
 
+    /// <summary>Shares the folder to edit, and not only to read.</summary>
+    public void ShareToEdit(string folderId) => _editable[SyncOf(folderId)] = true;
+
+    /// <summary>What there is now in the cloud.</summary>
+    public (byte[] Copy, byte[] Tracker) Files(string folderId)
+    {
+        var files = _folders[SyncOf(folderId)];
+        return (files.Single(entry => entry.Name == CopyName).Content!, files.Single(entry => entry.Name == TrackerName).Content!);
+    }
+
+    private string SyncOf(string folderId) => _folders[folderId].Find(entry => entry.Name == "QuickSync")!.Id;
+
     public void CreateFolder(string folderId, string name) => _folders[folderId].Add(new Entry($"sub-{Guid.NewGuid():N}", name, null, DateTimeOffset.UtcNow));
 
     /// <summary>What the phone does: the copy it had goes and another takes its place, with another id.</summary>
-    public void Upload(string folderId, byte[] copy, DateTimeOffset modifiedAt)
+    public void Upload(string folderId, byte[] copy, DateTimeOffset modifiedAt, byte[]? tracker = null)
     {
         var sync = _folders[folderId].Find(entry => entry.Name == "QuickSync");
         if (sync is null)
@@ -63,25 +82,39 @@ public sealed partial class FakeGoogleDrive : HttpMessageHandler
             _folders[folderId].Add(new Entry("fija", "Bluecoins_2026-01-01_00_00_00.fydb", [0], DateTimeOffset.UtcNow));
         }
 
-        _folders[sync.Id] = [new Entry($"copia-{Guid.NewGuid():N}", "bluecoins.fydb", copy, modifiedAt)];
+        _folders[sync.Id] = [new Entry($"copia-{Guid.NewGuid():N}", CopyName, copy, modifiedAt)];
+        if (tracker is not null)
+        {
+            _folders[sync.Id].Add(new Entry($"marca-{Guid.NewGuid():N}", TrackerName, tracker, modifiedAt));
+        }
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.RequestUri!.Host == "oauth2.googleapis.com")
         {
-            return IsSigned(await request.Content!.ReadAsStringAsync(cancellationToken)) ? Json(new { access_token = Token, expires_in = 3600 }) : new(HttpStatusCode.BadRequest);
+            return ScopeOf(await request.Content!.ReadAsStringAsync(cancellationToken)) switch
+            {
+                ReadScope => Json(new { access_token = ReadToken, expires_in = 3600 }),
+                WriteScope => Json(new { access_token = WriteToken, expires_in = 3600 }),
+                _ => new(HttpStatusCode.BadRequest)
+            };
         }
 
-        if (request.Method != HttpMethod.Get || request.Headers.Authorization is not { Scheme: "Bearer", Parameter: Token })
+        if (request.Headers.Authorization is not { Scheme: "Bearer", Parameter: { } token } || token != (request.Method == HttpMethod.Get ? ReadToken : WriteToken))
         {
             return new(HttpStatusCode.Unauthorized);
+        }
+
+        if (request.Method == HttpMethod.Patch)
+        {
+            return Overwrite(request.RequestUri.Segments[^1], await request.Content!.ReadAsByteArrayAsync(cancellationToken));
         }
 
         var address = Uri.UnescapeDataString(request.RequestUri.PathAndQuery);
         if (Query().Match(address) is { Success: true } query)
         {
-            return Answer(query.Groups["folder"].Value, entries => Json(new { files = entries.Where(entry => entry.Name == query.Groups["name"].Value).Select(Describe) }));
+            return Answer(query.Groups["folder"].Value, entries => Json(new { files = entries.Where(entry => entry.Name == query.Groups["name"].Value).Select(entry => Describe(entry, _editable.ContainsKey(query.Groups["folder"].Value))) }));
         }
 
         var id = request.RequestUri.Segments[^1];
@@ -104,18 +137,33 @@ public sealed partial class FakeGoogleDrive : HttpMessageHandler
         return _folders.TryGetValue(folderId, out var entries) ? answer(entries) : new(HttpStatusCode.NotFound);
     }
 
-    private static object Describe(Entry entry) => new
+    private HttpResponseMessage Overwrite(string id, byte[] content)
     {
-        id = entry.Id, mimeType = entry.Content is null ? FolderType : "application/octet-stream", modifiedTime = entry.ModifiedAt,
+        var (folder, entries) = _folders.Single(pair => pair.Value.Exists(entry => entry.Id == id));
+        if (!_editable.ContainsKey(folder))
+        {
+            return new(HttpStatusCode.Forbidden);
+        }
+
+        var index = entries.FindIndex(entry => entry.Id == id);
+        entries[index] = entries[index] with { Content = content, ModifiedAt = DateTimeOffset.UtcNow };
+        return Json(Describe(entries[index], true));
+    }
+
+    private static object Describe(Entry entry, bool isEditable) => new
+    {
+        id = entry.Id, mimeType = entry.Content is null ? FolderType : "application/octet-stream", modifiedTime = entry.ModifiedAt, capabilities = new { canModifyContent = isEditable },
         md5Checksum = entry.Content is null ? null : Convert.ToHexStringLower(SHA256.HashData(entry.Content))[..32]
     };
 
-    private static bool IsSigned(string form)
+    /// <summary>What it asks for. Nothing when it is not signed by who it says.</summary>
+    private static string? ScopeOf(string form)
     {
         var parts = Uri.UnescapeDataString(form).Split("assertion=")[^1].Split('&')[0].Split('.');
         var claims = JsonDocument.Parse(Base64Url.DecodeFromChars(parts[1])).RootElement;
-        return claims.GetProperty("iss").GetString() == ReaderEmail && claims.GetProperty("scope").GetString() == "https://www.googleapis.com/auth/drive.readonly"
+        var isSigned = claims.GetProperty("iss").GetString() == ReaderEmail
             && Key.VerifyData(Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}"), Base64Url.DecodeFromChars(parts[2]), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        return isSigned ? claims.GetProperty("scope").GetString() : null;
     }
 
     private static HttpResponseMessage Json(object body) => new(HttpStatusCode.OK) { Content = JsonContent.Create(body) };

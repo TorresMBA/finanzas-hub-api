@@ -30,7 +30,8 @@ cd ../finanzas-hub-web
 npm ci
 npm start
 
-# 5. Worker, en otra terminal. Solo hace falta cuando trabajas en un job
+# 5. Worker, en otra terminal. Solo hace falta cuando trabajas en un job. Siempre después de la API:
+#    es ella quien aplica las migraciones, y sin ellas un job falla con «no existe la columna» hasta que arranca
 cd ../finanzas-hub-api
 dotnet run --project src/PersonalFinance.Worker
 ```
