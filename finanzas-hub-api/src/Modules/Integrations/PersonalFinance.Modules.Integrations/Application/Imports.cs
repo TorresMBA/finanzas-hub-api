@@ -160,12 +160,13 @@ internal sealed class UploadImportHandler(IIntegrationsDb db, ImportReader reade
 
         // A row of the template with an error keeps the names as they were written, so it is no sample of a category.
         var classifiable = rows.Where(row => row.Kind is ImportKind.Income or ImportKind.Expense && (!isTemplate || row.Error is null)).ToList();
-        foreach (var key in classifiable.Select(row => (IsIncome: row.Kind == ImportKind.Income, Group: TextKey.Of(row.CategoryGroup), Name: TextKey.Of(row.Category))).Distinct())
+        // Compared as ImportSession.CategoryOf does, so that every row finds its own.
+        foreach (var sample in classifiable
+                     .DistinctBy(row => (row.Kind == ImportKind.Income, (row.CategoryGroup ?? string.Empty).ToUpperInvariant(), row.Category.ToUpperInvariant())))
         {
-            var sample = classifiable.First(row => (row.Kind == ImportKind.Income) == key.IsIncome
-                && TextKey.Of(row.CategoryGroup) == key.Group && TextKey.Of(row.Category) == key.Name);
-            var match = isTemplate ? choices.CategoryOf(key.IsIncome, sample.Category) : Match(known, key.IsIncome, key.Group, key.Name);
-            session.AddCategory(key.IsIncome, sample.CategoryGroup, sample.Category, match, match is null && key.Name.Length > 0);
+            var isIncome = sample.Kind == ImportKind.Income;
+            var match = isTemplate ? choices.CategoryOf(isIncome, sample.Category) : Match(known, isIncome, sample.CategoryGroup, sample.Category);
+            session.AddCategory(isIncome, sample.CategoryGroup, sample.Category, match, match is null && sample.Category.Length > 0);
         }
     }
 
@@ -177,7 +178,7 @@ internal sealed class UploadImportHandler(IIntegrationsDb db, ImportReader reade
         {
             var currency = rows.Where(row => row.Currency is not null && Same(row.Account, name)).GroupBy(row => row.Currency!)
                 .OrderByDescending(group => group.Count()).Select(group => group.Key).FirstOrDefault();
-            var match = accounts.FirstOrDefault(account => TextKey.Of(account.Name) == TextKey.Of(name));
+            var match = TextKey.Find(accounts, account => account.Name, name);
             session.AddAccount(name, match?.Currency ?? currency ?? fallback, match?.Id);
         }
     }
@@ -214,15 +215,16 @@ internal sealed class UploadImportHandler(IIntegrationsDb db, ImportReader reade
     }
 
     /// <summary>The category of the person a category of the file is: the same name under the same group, or the only one with that name.</summary>
-    internal static Guid? Match(IReadOnlyList<CategoryInfo> known, bool isIncome, string group, string name)
+    internal static Guid? Match(IReadOnlyList<CategoryInfo> known, bool isIncome, string? group, string name)
     {
-        if (name.Length == 0)
+        if (TextKey.Of(name).Length == 0)
         {
             return null;
         }
 
-        var named = known.Where(category => (category.Use == CategoryUse.Income) == isIncome && TextKey.Of(category.Name) == name).ToList();
-        var exact = named.FirstOrDefault(category => group.Length > 0 && TextKey.Of(category.ParentName ?? category.Name) == group);
+        var (groupKey, nameKey) = (TextKey.Of(group), TextKey.Of(name));
+        var named = known.Where(category => (category.Use == CategoryUse.Income) == isIncome && TextKey.Of(category.Name) == nameKey).ToList();
+        var exact = TextKey.Find(named.Where(category => groupKey.Length > 0 && TextKey.Of(category.ParentName ?? category.Name) == groupKey), category => category.Name, name);
         return exact?.Id ?? (named.Count == 1 ? named[0].Id : null);
     }
 

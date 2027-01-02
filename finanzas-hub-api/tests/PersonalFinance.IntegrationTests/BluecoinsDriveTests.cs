@@ -39,6 +39,16 @@ public class BluecoinsDriveTests(ApiFixture api)
     private static async Task<List<string?>> NoticesAsync(TestAccount person) =>
         (await person.Client.GetFromJsonAsync<JsonElement>("/api/v1/me/notifications")).GetProperty("items").EnumerateArray().Select(notice => notice.GetProperty("title").GetString()).ToList();
 
+    /// <summary>As the Worker acts for someone: as them and in their books.</summary>
+    private Task<T> ActAsAsync<T>(TestAccount person, Func<IServiceProvider, Task<T>> action) => api.ExecuteAsync(async services =>
+    {
+        var membership = (await services.GetRequiredService<IWorkspaceAccess>().GetPersonalMembershipAsync(person.UserId, CancellationToken.None))!;
+        var actor = services.GetRequiredService<IActorContextInitializer>();
+        actor.ActAs(person.UserId, ActorType.System, "Worker");
+        actor.EnterWorkspace(membership);
+        return await action(services);
+    });
+
     /// <summary>A minute of the Worker for one person: nothing when they are not due. Each step in its own scope, as the job does.</summary>
     private async Task<BluecoinsCheck?> TickAsync(TestAccount person, bool later = false)
     {
@@ -51,15 +61,12 @@ public class BluecoinsDriveTests(ApiFixture api)
 
         var people = await api.ExecuteAsync(services => services.GetRequiredService<IQueryHandler<ListBluecoinsPeopleQuery, IReadOnlyList<WorkspaceMembershipInfo>>>()
             .HandleAsync(new ListBluecoinsPeopleQuery(), CancellationToken.None));
-        var membership = people.Value.Single(candidate => candidate.UserId == person.UserId);
-
-        Task<T> ActAsync<T>(Func<IServiceProvider, Task<T>> action) => api.ExecuteAsync(services =>
+        if (!people.Value.Any(candidate => candidate.UserId == person.UserId))
         {
-            var actor = services.GetRequiredService<IActorContextInitializer>();
-            actor.ActAs(membership.UserId, ActorType.System, "Worker");
-            actor.EnterWorkspace(membership);
-            return action(services);
-        });
+            return null;
+        }
+
+        Task<T> ActAsync<T>(Func<IServiceProvider, Task<T>> action) => ActAsAsync(person, action);
 
         var fetched = await ActAsync(services => services.GetRequiredService<IQueryHandler<FetchBluecoinsCopyQuery, BluecoinsFetch?>>()
             .HandleAsync(new FetchBluecoinsCopyQuery(), CancellationToken.None));
@@ -70,7 +77,7 @@ public class BluecoinsDriveTests(ApiFixture api)
 
         var synced = fetch.Content is null ? null : await ActAsync(services => services.GetRequiredService<ICommandHandler<SyncBluecoinsCommand, BluecoinsSyncResponse>>()
             .HandleAsync(
-                new SyncBluecoinsCommand(fetch.Content, fetch.Copy!.ModifiedAt, fetch.Matches, fetch.ConfirmedRemovals, Guid.NewGuid().ToString()), CancellationToken.None));
+                new SyncBluecoinsCommand(fetch.Content, fetch.Copy!.ModifiedAt, fetch.Matches, fetch.ConfirmedRemovals, Guid.NewGuid().ToString(), fetch.Copy.Hash), CancellationToken.None));
         return (await ActAsync(services => services.GetRequiredService<ICommandHandler<RecordBluecoinsCheckCommand, BluecoinsCheck>>().HandleAsync(
             new RecordBluecoinsCheckCommand(fetch, synced is { IsSuccess: true } ? synced.Value : null, synced is { IsFailure: true } ? synced.Error : null),
             CancellationToken.None))).Value;
@@ -80,23 +87,11 @@ public class BluecoinsDriveTests(ApiFixture api)
     /// <param name="before">What happens in the cloud just before the copy is left there.</param>
     private async Task<BluecoinsWrite?> WriteAsync(TestAccount person, Action? before = null)
     {
-        var people = await api.ExecuteAsync(services => services.GetRequiredService<IQueryHandler<ListBluecoinsPeopleQuery, IReadOnlyList<WorkspaceMembershipInfo>>>()
-            .HandleAsync(new ListBluecoinsPeopleQuery(), CancellationToken.None));
-        var membership = people.Value.Single(candidate => candidate.UserId == person.UserId);
-
         Task<Result<TResponse>> AskAsync<TQuery, TResponse>(TQuery query) where TQuery : IQuery<TResponse> =>
-            ActAsync(services => services.GetRequiredService<IQueryHandler<TQuery, TResponse>>().HandleAsync(query, CancellationToken.None));
+            ActAsAsync(person, services => services.GetRequiredService<IQueryHandler<TQuery, TResponse>>().HandleAsync(query, CancellationToken.None));
 
         Task<Result<TResponse>> DoAsync<TCommand, TResponse>(TCommand command) where TCommand : ICommand<TResponse> =>
-            ActAsync(services => services.GetRequiredService<ICommandHandler<TCommand, TResponse>>().HandleAsync(command, CancellationToken.None));
-
-        Task<T> ActAsync<T>(Func<IServiceProvider, Task<T>> action) => api.ExecuteAsync(services =>
-        {
-            var actor = services.GetRequiredService<IActorContextInitializer>();
-            actor.ActAs(membership.UserId, ActorType.System, "Worker");
-            actor.EnterWorkspace(membership);
-            return action(services);
-        });
+            ActAsAsync(person, services => services.GetRequiredService<ICommandHandler<TCommand, TResponse>>().HandleAsync(command, CancellationToken.None));
 
         var draft = await AskAsync<DraftBluecoinsCopyQuery, BluecoinsDraft?>(new DraftBluecoinsCopyQuery());
         if (draft is { IsSuccess: true, Value: null })
@@ -484,5 +479,83 @@ public class BluecoinsDriveTests(ApiFixture api)
 
         async Task<bool> IsEditableAsync() => (await person.TransactionsAsync()).GetProperty("items").EnumerateArray()
             .Single(item => item.GetProperty("description").GetString() == "Cena").GetProperty("isEditable").GetBoolean();
+    }
+
+    private static Task<HttpResponseMessage> EditAsync(Writing writing, Guid id, decimal amount, Guid category) => writing.Person.Client.PatchAsJsonAsync(
+        $"{Books.TransactionsUrl(writing.Person.PersonalWorkspaceId)}/{id}",
+        new { type = "expense", accountId = writing.Bank, amount, categoryId = category, occurredOn = Today, description = "Almuerzo" });
+
+    private static IReadOnlyList<string> Amounts(byte[] copy) => BluecoinsCopy.Query(copy, "SELECT amount FROM TRANSACTIONSTABLE WHERE transactionsTableID > 1 ORDER BY 1");
+
+    [Fact]
+    public async Task What_is_edited_or_voided_while_the_copy_is_being_made_goes_as_it_ended_up()
+    {
+        var writing = await StartWritingAsync();
+        var (person, folder, bank, savings) = writing;
+        var food = await person.CategoryIdAsync("Supermercado");
+        var lunch = (await person.SpendAsync(bank, 12.5m, description: "Almuerzo", occurredOn: Today)).Id();
+        var phone = api.Drive.Files(folder).Copy;
+
+        api.WhileWriting = async () => (await EditAsync(writing, lunch, 80m, food)).EnsureSuccessStatusCode();
+        Assert.Equal(BluecoinsWrite.Postponed, await WriteAsync(person));
+        Assert.Equal(phone, api.Drive.Files(folder).Copy);
+        Assert.Equal(["Almuerzo waiting"], await OutgoingAsync(person));
+
+        var second = (await person.SpendAsync(bank, 7m, description: "Anulado", occurredOn: Today)).Id();
+        api.WhileWriting = async () => (await person.Client.PostAsJsonAsync($"{Books.TransactionsUrl(person.PersonalWorkspaceId)}/{second}/void", new { reason = "x" })).EnsureSuccessStatusCode();
+        Assert.Equal(BluecoinsWrite.Postponed, await WriteAsync(person));
+
+        // One more, whose fee was charged and then taken away: nothing holds it any more.
+        var transfer = (await person.TransferAsync(bank, savings, 20m, occurredOn: Today)).Id();
+        (await person.EditTransferAsync(transfer, bank, savings, 20m, fee: 2m, occurredOn: Today)).EnsureSuccessStatusCode();
+        (await person.EditTransferAsync(transfer, bank, savings, 20m, occurredOn: Today)).EnsureSuccessStatusCode();
+
+        Assert.Equal(BluecoinsWrite.Written, await WriteAsync(person));
+        Assert.Equal(["-20000000", "-80000000", "20000000"], Amounts(api.Drive.Files(folder).Copy).Order(StringComparer.Ordinal));
+        Assert.Equal(-10m - 99m - 80m - 20m, await person.BalanceAsync(bank));
+        Assert.Equal("ledger.transaction.owned_by_module", await Accounts.CodeOfAsync(await EditAsync(writing, lunch, 90m, food)));
+    }
+
+    [Fact]
+    public async Task A_send_that_fails_neither_takes_an_earlier_one_for_arrived_nor_pushes_out_the_copies_of_the_phone()
+    {
+        var (person, folder, bank, _) = await StartWritingAsync();
+        var phone = api.Drive.Files(folder).Copy;
+        await person.SpendAsync(bank, 12.5m, description: "Primero", occurredOn: Today);
+        Assert.Equal(BluecoinsWrite.Written, await WriteAsync(person));
+        await person.SpendAsync(bank, 20m, description: "Segundo", occurredOn: Today);
+        api.Drive.Age(folder);
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            Assert.Equal(BluecoinsWrite.Unavailable, await WriteAsync(person, before: () => api.Drive.Outage(folder, true)));
+            api.Drive.Outage(folder, false);
+            await ReadAsync(await AskAsync(person, new { }));
+            Assert.Equal(BluecoinsCheck.Synced, await TickAsync(person));
+        }
+
+        Assert.Equal(["Primero sent", "Segundo waiting"], await OutgoingAsync(person));
+        var kept = Assert.Single((await person.Client.GetFromJsonAsync<JsonElement>(Url(person, "/originals"))).EnumerateArray());
+        Assert.Equal(phone, await person.Client.GetByteArrayAsync(Url(person, $"/originals/{kept.Id()}")));
+
+        // The phone never saw the first one and uploads its own: both end up there.
+        UploadFromPhone(folder, BluecoinsCopy.Edit(phone, Change + 60_000, ""), Change + 60_000, 0);
+        api.Drive.ShareToEdit(folder);
+        Assert.Equal(BluecoinsCheck.Synced, await TickAsync(person, later: true));
+        api.Drive.Age(folder);
+        Assert.Equal(BluecoinsWrite.Written, await WriteAsync(person));
+        Assert.Equal(["-12500000", "-20000000"], Amounts(api.Drive.Files(folder).Copy).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Only_those_whose_folder_is_due_are_visited()
+    {
+        var (due, resting) = ((await StartWritingAsync()).Person, (await StartWritingAsync()).Person);
+        await ReadAsync(await AskAsync(due, new { }));
+
+        var people = (await api.ExecuteAsync(services => services.GetRequiredService<IQueryHandler<ListBluecoinsPeopleQuery, IReadOnlyList<WorkspaceMembershipInfo>>>()
+            .HandleAsync(new ListBluecoinsPeopleQuery(), CancellationToken.None))).Value;
+
+        Assert.Equal(due.PersonalWorkspaceId, Assert.Single(people, person => person.UserId == due.UserId).WorkspaceId);
+        Assert.DoesNotContain(people, person => person.UserId == resting.UserId);
     }
 }

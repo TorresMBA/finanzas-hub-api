@@ -79,6 +79,15 @@ public class SharedExpensesTests(ApiFixture api)
         var totals = (await brian.TransactionsAsync()).GetProperty("baseTotals");
         Assert.Equal((800m, 0m, 200m), (await brian.BalanceAsync(bcp.Id()), totals.Money("income"), totals.Money("expense")));
 
+        // A budget for it lists the refund too: its movements and its days add up to what it says was spent.
+        var budgets = $"/api/v1/workspaces/{hub}/budgets";
+        (await brian.Client.PostAsJsonAsync(budgets, new { categoryId = food, amount = 500m, alertThresholdPercent = 90, isFixed = false })).EnsureSuccessStatusCode();
+        var budget = (await brian.Client.GetFromJsonAsync<JsonElement>(budgets)).GetProperty("budgets").EnumerateArray().Single();
+        var spending = await brian.Client.GetFromJsonAsync<JsonElement>($"{budgets}/{budget.Id()}");
+        Assert.Equal(
+            (200m, 200m, 200m),
+            (budget.Money("spent"), spending.GetProperty("movements").EnumerateArray().Sum(row => row.Money("amount")), spending.GetProperty("daily").EnumerateArray().Sum(day => day.Money("amount"))));
+
         // The other two ways of splitting the same 300.
         var byPercentage = Expense(await PostAsync(brian, expenses, new
         {

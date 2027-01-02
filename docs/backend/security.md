@@ -38,7 +38,7 @@ Reglas:
 | `ICurrentUser` | `UserId`, tipo de actor | Claims de la cookie | `IActorContextInitializer.ActAs(userId, ...)` con el dueño del recurso que procesa |
 | `IWorkspaceContext` | `WorkspaceId`, rol, moneda base, zona horaria | Ruta `{workspaceId}` y consulta de membresía, una vez por petición | `IActorContextInitializer.EnterWorkspace(...)` con la membresía del dueño, tras comprobar que sigue activa |
 
-Un job nunca corre sin actor. El scheduler registra movimientos "como" el dueño de la regla; si ese usuario ya no es miembro, la regla se pausa y se le avisa (misma decisión que el ADR-0014 de V1).
+Un job nunca corre sin actor. El scheduler registra movimientos "como" el dueño de la regla; si ese usuario ya no es miembro, su regla deja de ejecutarse, sin aviso.
 
 ### J.4 Roles del workspace
 
@@ -83,8 +83,9 @@ Las claves de Data Protection se guardan en la base (`platform.data_protection_k
 ### J.7 Otras medidas
 
 - CORS con lista explícita de orígenes y fallo cerrado en producción (se reutiliza la validación de `Program.cs` de V1).
-- Límite de peticiones en `/auth` (login, registro, recuperación): 20 por minuto y dirección, configurable con `RateLimiting:AuthPermitsPerMinute`. Los webhooks tendrán el suyo en la fase 11.
+- Límite de peticiones en `/auth` (login, registro, recuperación): 20 por minuto y dirección, configurable con `RateLimiting:AuthPermitsPerMinute`. Los webhooks tienen el suyo: 300 por minuto, `RateLimiting:WebhookPermitsPerMinute`.
 - El comando por WhatsApp solo actúa para un teléfono verificado con código, vinculado a un usuario. En V1 el teléfono se vinculaba al workspace (`WorkspaceWhatsAppRecipient`), no a un usuario.
-- Un `.xlsx` se rechaza sin leerlo si descomprimido pasa de 50 MB, 20 000 filas o 100 columnas (`ClosedXmlSpreadsheets`).
+- Un `.xlsx` se rechaza sin abrirlo si descomprimido pasa de 50 MB o de dos millones de etiquetas (medio millón de celdas), y después si pasa de 20 000 filas o 100 columnas. Se abre uno a la vez y sus fórmulas nunca se calculan: se lee el valor que dejó Excel (`ClosedXmlSpreadsheets`).
+- Una copia de Bluecoins es un SQLite de fuera: se abre en solo lectura, sin confiar en su esquema, con un máximo de 100 KB por valor y de 20 segundos en total (`SqliteBluecoinsBackups`).
 - No se registran en logs contraseñas, tokens, correos, teléfonos ni cuerpos de archivos.
 - Secretos fuera del repositorio: `dotnet user-secrets` en local, Key Vault en Azure.

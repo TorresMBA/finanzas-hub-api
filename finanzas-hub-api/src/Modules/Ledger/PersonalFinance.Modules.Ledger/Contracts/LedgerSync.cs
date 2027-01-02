@@ -10,7 +10,8 @@ public sealed record LedgerSyncPost(Guid SourceId, LedgerImportItem Item);
 public sealed record LedgerSyncWrite(Guid OperationId, LedgerImportItem Item);
 
 /// <summary>A movement registered by hand or imported from a file that turns out to be one of the other application.</summary>
-public sealed record LedgerSyncAdoption(Guid OperationId, Guid SourceId);
+/// <param name="AsSent">What the other application was told it is: one that says something else by now is refused. Null takes it as it is.</param>
+public sealed record LedgerSyncAdoption(Guid OperationId, Guid SourceId, LedgerImportItem? AsSent = null);
 
 /// <param name="Releases">Movements that stop being of the other application, because they never got there: the person can change them again.</param>
 /// <param name="NewsFrom">New movements from this day on are told like any other: a large one, a budget that runs out. Null tells nothing.</param>
@@ -20,7 +21,9 @@ public sealed record LedgerSyncBatch(
 
 /// <summary>What could not be done does not stop the rest: it says why, by the position it had in its list.</summary>
 /// <param name="Posted">The id of the operation of each post; null for one that was refused.</param>
-public sealed record LedgerSyncOutcome(IReadOnlyList<Guid?> Posted, IReadOnlyDictionary<int, Error> RefusedPosts, IReadOnlyDictionary<int, Error> RefusedWrites);
+/// <param name="RefusedAdoptions">The operations that are not adopted: voided, changed or in use since they were read.</param>
+public sealed record LedgerSyncOutcome(
+    IReadOnlyList<Guid?> Posted, IReadOnlyDictionary<int, Error> RefusedPosts, IReadOnlyDictionary<int, Error> RefusedWrites, IReadOnlySet<Guid> RefusedAdoptions);
 
 /// <summary>A movement in force that the synchronisation did not register, to recognise it in the other application.</summary>
 /// <param name="Amount">What it did to the account: negative when money left it.</param>

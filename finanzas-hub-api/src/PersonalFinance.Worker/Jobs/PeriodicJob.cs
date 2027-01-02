@@ -8,7 +8,8 @@ namespace PersonalFinance.Worker.Jobs;
 internal abstract class PeriodicJob(IServiceScopeFactory scopeFactory, ILogger logger) : BackgroundService
 {
     // A failure is usually something that passes on its own (the database is restarting or still being
-    // migrated), so a job that runs once a day must not wait a day to try again.
+    // migrated), so a job that runs once a day must not wait a day to try again, and one that
+    // runs every few seconds must not fill the log.
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(1);
 
     protected ILogger Logger { get; } = logger;
@@ -23,15 +24,15 @@ internal abstract class PeriodicJob(IServiceScopeFactory scopeFactory, ILogger l
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                var wait = Interval;
+                var wait = RetryAfterFailure;
                 try
                 {
                     await using var scope = scopeFactory.CreateAsyncScope();
                     await RunAsync(scope.ServiceProvider, stoppingToken);
+                    wait = Interval;
                 }
                 catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
                 {
-                    wait = Interval < RetryAfterFailure ? Interval : RetryAfterFailure;
                     Logger.LogError(exception, "{Job} failed; it will run again in {Wait}", GetType().Name, wait);
                 }
 

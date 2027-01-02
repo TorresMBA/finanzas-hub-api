@@ -25,7 +25,7 @@ Síntoma, causa y solución. Los problemas de código están en [backend/common-
 | Quality gate rojo | Un problema nuevo, duplicación o un hotspot sin revisar en SonarQube | Revisa el informe del proyecto (filtro *New code*). Corrige el problema; si es un falso positivo, sigue [ci-cd.md § Quality gate y excepciones](ci-cd.md#quality-gate-y-excepciones-de-sonarqube) |
 | Semgrep o Trivy paran el pipeline | Patrón inseguro o dependencia vulnerable | Corrige o actualiza el paquete; si es un falso positivo, documenta la excepción |
 | `Falta /srv/mercury/apps/<env>/<app>.env` | Ambiente sin configurar | Crea el `.env` con las variables de [deployment.md §4](deployment.md#4-configuración-por-contenedor) |
-| Pasa en el CI pero falla en local un test de integración (o al revés) | El CI no corre los de integración | Córrelos en local antes de subir |
+| Pasa en el CI pero falla en local un test de integración (o al revés) | El CI los corre en PostgreSQL 18 y Testcontainers, en local, en el 17 | Córrelos en local contra la misma versión con `PERSONALFINANCE_TEST_POSTGRES` |
 
 ## En el servidor
 

@@ -10,6 +10,7 @@ flowchart LR
     MAIL["Proveedor de correo"]
     WA["WhatsApp Cloud API (Meta)"]
     FILES["Archivos del banco<br/>CSV, XLSX, OFX"]
+    GD["Google Drive<br/>copia de Bluecoins"]
     FX["Fuente de tipo de cambio<br/>(futuro)"]
     BANK["Agregador bancario<br/>(diferido)"]
 
@@ -21,6 +22,7 @@ flowchart LR
     API -->|"mensajes salientes"| WA
     WA -->|"webhook firmado"| API
     U -.->|"comandos por chat"| WA
+    API <-->|"lee y, si se activa, escribe la copia"| GD
     FX -.-> API
     BANK -.-> API
 ```

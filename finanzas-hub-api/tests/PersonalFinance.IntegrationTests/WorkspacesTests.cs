@@ -1,8 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using PersonalFinance.BuildingBlocks.Application.Abstractions;
 using PersonalFinance.Infrastructure.Email;
 using PersonalFinance.Infrastructure.Persistence;
 using PersonalFinance.Infrastructure.Platform;
@@ -329,5 +333,21 @@ public class WorkspacesTests(ApiFixture api)
         Assert.NotNull(email.SentAt);
         Assert.Null(email.Body);
         Assert.Contains(Directory.EnumerateFiles(api.MailDirectory, "*.eml"), file => File.ReadAllText(file).Contains(brian.Email));
+
+        // A server that takes the connection and never answers fails that email, which is tried again later; the rest do not wait for it.
+        using var silent = new TcpListener(IPAddress.Loopback, 0);
+        silent.Start();
+        var waiting = await api.ExecuteAsync(async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            var held = OutgoingEmail.Create("nadie@example.com", "Hola", "Hola", DateTimeOffset.UtcNow.AddYears(-1), null);
+            db.OutgoingEmails.Add(held);
+            await db.SaveChangesAsync();
+            var options = new EmailOptions { SmtpHost = "127.0.0.1", SmtpPort = ((IPEndPoint)silent.LocalEndpoint).Port, SmtpEnableSsl = false, SendLimit = TimeSpan.FromMilliseconds(300) };
+            var dispatcher = new EmailDispatcher(db, Options.Create(options), services.GetRequiredService<IClock>(), NullLogger<EmailDispatcher>.Instance);
+            Assert.Equal(0, await dispatcher.SendPendingAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)));
+            return held;
+        });
+        Assert.Equal((1, null), (waiting.Attempts, waiting.SentAt));
     }
 }

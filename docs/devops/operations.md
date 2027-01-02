@@ -32,6 +32,7 @@ gunzip -c postgres.sql.gz | psql -U postgres -h <servidor-vacío>
 - Guárdalas cifradas, fuera del servidor y con acceso restringido. **Pendiente en Mercury:** hoy restic escribe en un segundo disco de la misma máquina, que cubre un borrado o un fallo del SSD, pero no un robo o un incendio; falta un segundo repositorio remoto. Conserva al menos 7 diarias y 4 semanales.
 - **Prueba a restaurar** de vez en cuando en una base aparte: una copia que nunca se restauró no es una copia.
 - Restaurar una copia con otras claves de Data Protection cierra todas las sesiones e invalida los enlaces de correo pendientes; es lo esperado.
+- **No arranques el Worker contra una base restaurada.** Enviaría los correos pendientes, registraría los programados vencidos y escribiría en el Bluecoins de quien lo tenga activo. Para probarla basta la API.
 
 ## Migraciones a mano
 
@@ -42,6 +43,8 @@ Normalmente las aplica el pipeline. Si hace falta a mano:
 docker run --rm --env-file /srv/mercury/apps/<env>/finanzas-hub-api.env --network <red-de-la-base> \
   <registro>/finanzas-hub-api:<tag> migrate
 ```
+
+Si existe `finanzas-hub-migrate.env` (un rol propio para la aplicación), la cadena buena es la suya, la del dueño de las tablas. Ojo con las comillas: `docker --env-file` las toma como parte del valor.
 
 En local: `tools/migrate.ps1`. Nunca dos procesos a la vez, y siempre después de una copia. Para saber si faltan: `GET /health/ready` responde con error si hay migraciones pendientes.
 
@@ -80,7 +83,7 @@ Y reinicia la API. Todas las cookies y los enlaces de correo pendientes dejan de
 ## Ante un incidente
 
 1. **¿Qué está roto y para quién?** Comprueba `/health/ready`, la web y los logs de API y Worker (`docker logs --since 30m finanzas-hub-api-prod`).
-2. **¿Empezó con un despliegue?** Vuelve a la etiqueta anterior de API, Worker o web ([deployment.md §5](deployment.md#5-orden-de-un-despliegue)). Si la migración nueva no es compatible con el código anterior, restaura la copia previa al despliegue.
+2. **¿Empezó con un despliegue?** Vuelve a la etiqueta anterior de API, Worker o web ([deployment.md §5](deployment.md#5-orden-de-un-despliegue)). En Mercury es la misma orden que usa el pipeline, con el número de build anterior: `mercury-ci deploy finanzas-hub-api prod <build>` y lo mismo para `finanzas-hub-worker` y `finanzas-hub-web`, con el `APP_MEM_LIMIT` de su `Jenkinsfile`. Si la migración nueva no es compatible con el código anterior, restaura la copia previa al despliegue.
 3. **¿Es la base?** Conexiones, espacio en disco, `SELECT 1`. Sin base, la API responde 500 y `/health/ready` falla.
 4. **¿Son los envíos?** Correos o WhatsApp que no llegan: logs del Worker, credenciales del proveedor y filas pendientes (`SELECT count(*) FROM platform.outgoing_emails WHERE sent_at IS NULL`).
 5. **¿Fuga de datos o acceso indebido?** Rota los secretos afectados, cierra las sesiones (arriba), revisa `platform.audit_log` y documenta qué datos y de quién.
@@ -94,6 +97,12 @@ SELECT id, attempts, last_error, next_attempt_at FROM platform.outgoing_emails W
 
 -- WhatsApp pendientes o fallidos
 SELECT status, count(*) FROM notifications.deliveries GROUP BY status;
+
+-- Bluecoins: cómo terminó la última revisión y el último envío de cada conexión
+SELECT id, is_enabled, last_check, checked_at, next_check_at, requested_at, last_write, written_at FROM integrations.bluecoins_connections;
+
+-- Bluecoins: movimientos enviados que el celular aún no ha mostrado
+SELECT count(*) FILTER (WHERE sent_at IS NULL) AS por_enviar, count(*) FILTER (WHERE sent_at IS NOT NULL) AS enviados FROM integrations.bluecoins_links WHERE is_awaiting;
 
 -- Historial de un recurso
 SELECT occurred_at, action, actor_user_id, before, after

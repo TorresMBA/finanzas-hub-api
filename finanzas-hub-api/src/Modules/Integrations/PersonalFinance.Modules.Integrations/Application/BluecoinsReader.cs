@@ -155,7 +155,7 @@ internal sealed class BluecoinsReader(
     {
         var chosen = sync.AccountOf(account.Id);
         var suggested = chosen is null
-            ? accounts.FirstOrDefault(own => own.Currency == account.Currency && TextKey.Of(own.Name) == TextKey.Of(account.Name) && sync.Accounts.All(map => map.AccountId != own.Id))
+            ? TextKey.Find(accounts.Where(own => own.Currency == account.Currency && sync.Accounts.All(map => map.AccountId != own.Id)), own => own.Name, account.Name)
             : null;
         return new BluecoinsAccountResponse(
             Text(account.Id), account.Name, account.TypeName, account.Currency, account.IsCreditCard, account.IsHidden, chosen, suggested?.Id,
@@ -167,7 +167,7 @@ internal sealed class BluecoinsReader(
         var chosen = sync.CategoryOf(category.Id, isIncome);
         return new BluecoinsCategoryResponse(
             Text(category.Id), isIncome, category.Group, category.Name, chosen,
-            chosen is null ? UploadImportHandler.Match(known, isIncome, TextKey.Of(category.Group), TextKey.Of(category.Name)) : null, count);
+            chosen is null ? UploadImportHandler.Match(known, isIncome, category.Group, category.Name) : null, count);
     }
 
     private static List<BluecoinsBalanceResponse> Compare(

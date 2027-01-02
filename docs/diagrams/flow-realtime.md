@@ -5,23 +5,18 @@ sequenceDiagram
     autonumber
     actor J as Juan (cliente)
     participant HUB as RealtimeHub
-    participant SE as SharedExpenses.Contracts
     participant CMD as Comando de Brian (API)
     participant API as API REST
 
     J->>HUB: Conecta (cookie de sesión)
-    HUB->>HUB: Añade a user:{Juan}
-    J->>HUB: Subscribe("shared-group", id)
-    HUB->>SE: ¿Juan es miembro del grupo?
-    SE-->>HUB: Sí
-    HUB->>HUB: Añade a shared-group:{id}
+    HUB->>HUB: Asocia la conexión a la persona de la cookie
     Note over CMD: Brian publica un gasto
-    CMD->>CMD: La reacción a SharedExpensePublished pide la señal (IRealtimeNotifier)
+    CMD->>CMD: El caso de uso pide la señal para cada participante (IRealtimeNotifier)
     CMD->>CMD: COMMIT
-    CMD->>HUB: resource.changed al grupo shared-group:{id}
+    CMD->>HUB: resource.changed a Juan (Clients.User)
     HUB-->>J: { resource, id, reason }
     J->>API: GET W/shared-groups/{id}
     API-->>J: Datos autorizados
 ```
 
-La señal se envía después del commit. Lo que crea un job del Worker no pasa por el hub: el cliente lo recoge con el sondeo de respaldo.
+El hub no acepta nada del navegador: solo envía. La señal sale después del commit. Lo que crea un job del Worker no pasa por el hub: el cliente lo recoge con el sondeo de respaldo.

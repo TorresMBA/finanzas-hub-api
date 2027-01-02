@@ -36,9 +36,9 @@ Un módulo es un solo proyecto con tipos públicos, así que el compilador no im
 | Leer datos de otro módulo | Llamada síncrona a su contrato | Budgets pide a Ledger el gasto por categoría |
 | Cambiar el estado de otro módulo de forma atómica | Llamada síncrona a su contrato dentro de la misma transacción; solo hacia módulos aguas arriba | Goals registra una transferencia en Ledger |
 | Que un módulo aguas arriba reaccione a algo aguas abajo | Interfaz definida por el de arriba e implementada por el de abajo | `ICalendarDates` de Scheduling, implementado por Goals e Investments |
-| Reaccionar a un hecho de otro módulo | Evento de dominio declarado en su `Contracts`, entregado en proceso | Budgets evalúa umbrales al recibir `OperationPosted` |
+| Reaccionar a un hecho de otro módulo | Evento de dominio declarado en su `Contracts`, entregado en proceso | Budgets evalúa umbrales al recibir `LedgerOperationChanged` |
 | Avisar a una persona | `INotificationPublisher` | "Diego registró un gasto. Tu parte: S/ 128" |
-| Refrescar una pantalla abierta | `IRealtimeNotifier`, que envía la señal tras el commit | Señal `resource.changed` al grupo |
+| Refrescar una pantalla abierta | `IRealtimeNotifier`, que envía la señal tras el commit | Señal `resource.changed` a cada participante |
 
 Una implementación de contrato no guarda: añade al contexto y deja que guarde el comando que la llamó. Así lo que hacen dos módulos queda en una sola transacción.
 
@@ -73,35 +73,28 @@ No hay outbox ni eventos de integración. La razón y la señal que haría recon
 
 ### Q.2 Catálogo
 
-| Módulo | Privados (en `Domain`) | Públicos (en `Contracts`) |
-|---|---|---|
-| Identity | PasswordResetRequested, EmailConfirmed | UserRegistered, UserProfileChanged |
-| Workspaces | MemberRoleChanged, InvitationRevoked | WorkspaceCreated, OnboardingCompleted, MemberInvited, MemberJoined, MemberRemoved |
-| Notifications | NotificationCreated, DeliveryFailed | InboundMessageReceived |
-| Categories | CategoryCreated, CategoryRenamed, TagCreated | CategoryArchived |
-| Ledger | AccountOpened, AccountUpdated | OperationPosted, OperationChanged, OperationVoided, AccountArchived |
-| Scheduling | OccurrencePosted, OccurrenceSkipped, ReminderDue, OccurrenceFailed | — |
-| Budgets | BudgetCreated, BudgetAdjusted, BudgetThresholdReached | — |
-| Goals | GoalCreated, GoalUpdated | GoalParticipantAdded, GoalContributionAdded, GoalTargetReached, GoalCancelled |
-| SharedExpenses | SharedExpenseSettled, GroupMemberAdded | SharedExpensePublished, SharedExpenseCancelled, SettlementRecorded |
-| Integrations | ImportParsed, ImportCommitted | — |
-| Investments | HoldingOpened, TermDepositMaturing | — |
+Solo se declara un evento cuando alguien reacciona a él. Estos son todos los públicos:
 
-`TransferCompleted` del encargo es `OperationPosted` con `kind = Transfer`. `BudgetThresholdReached` es privado porque su único efecto es publicar una notificación a través de `INotificationPublisher`; si un segundo módulo lo necesitara, pasaría a `Contracts`.
+| Módulo | Evento (en `Contracts/Events`) | Cuándo |
+|---|---|---|
+| Workspaces | `WorkspaceCreated` | Se crea un espacio |
+| Workspaces | `OnboardingCompleted` | Se termina de configurar un espacio con libros propios |
+| Workspaces | `MemberJoined`, `MemberRemoved` | Alguien entra en un espacio o sale de él |
+| Ledger | `LedgerOperationChanged` | Se registra, edita, confirma o anula un movimiento; el tipo de cambio va dentro |
+| Notifications | `InboundMessageReceived` | Llega un mensaje de WhatsApp de un teléfono verificado |
+
+Un módulo que solo tiene que avisar a alguien no levanta un evento: su caso de uso llama a `INotificationPublisher` y a `IRealtimeNotifier`. Así lo hacen Goals, SharedExpenses, Scheduling, Investments e Integrations.
 
 ### Q.3 Suscripciones
 
 | Evento | Quién reacciona | Reacción |
 |---|---|---|
-| UserRegistered | Notifications | Preferencias por defecto y punto de contacto de correo |
-| OnboardingCompleted, MemberJoined | Categories | Sembrar categorías del usuario |
-| MemberRemoved | Goals, SharedExpenses, Scheduling | Marcar participante inactivo; pausar reglas |
-| OperationPosted, OperationChanged, OperationVoided | Budgets | Evaluar umbrales |
-| OperationPosted | Ledger | Publica aviso de movimiento grande si supera el umbral que el usuario fijó en Notifications |
-| AccountArchived | Scheduling | Pausar reglas que usan la cuenta |
-| CategoryArchived | Scheduling, Integrations | Avisar de reglas y plantillas afectadas |
-| GoalContributionAdded, GoalTargetReached, GoalParticipantAdded | Goals | Avisa al resto de participantes y pide la señal `resource.changed` |
-| SharedExpensePublished, SettlementRecorded, SharedExpenseCancelled | SharedExpenses | Avisa con la parte de cada uno y pide la señal |
-| InboundMessageReceived | Integrations | Interpretar comando y responder |
+| `OnboardingCompleted` | Categories | Sembrar las categorías de la persona |
+| `LedgerOperationChanged` | Budgets | Evaluar los umbrales |
+| `LedgerOperationChanged` | Goals | Devolver a la meta el gasto pagado con ella que se anula |
+| `LedgerOperationChanged` | Ledger | Avisar de un movimiento grande, si supera lo que la persona fijó |
+| `InboundMessageReceived` | Integrations | Interpretar el comando y responder |
+
+Hoy nadie reacciona a `WorkspaceCreated`, `MemberJoined` ni `MemberRemoved`.
 
 Para reaccionar a un evento hay que depender del módulo que lo publica, así que cada fila de esta tabla es también una flecha del grafo I.1.

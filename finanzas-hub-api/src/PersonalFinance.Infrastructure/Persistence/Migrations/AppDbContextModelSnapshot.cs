@@ -1484,7 +1484,7 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_entries_account_id_occurred_on")
                         .HasFilter("is_effective");
 
-                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "OccurredOn"), new[] { "SignedAmount" });
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "OccurredOn"), new[] { "SignedAmount", "OwnerUserId", "WorkspaceId" });
 
                     b.ToTable("entries", "ledger", t =>
                         {

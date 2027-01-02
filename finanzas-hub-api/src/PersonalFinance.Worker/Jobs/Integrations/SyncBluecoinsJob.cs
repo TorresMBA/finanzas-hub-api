@@ -9,15 +9,15 @@ using PersonalFinance.Modules.Integrations.Domain;
 namespace PersonalFinance.Worker.Jobs.Integrations;
 
 /// <summary>
-/// Every minute, looks at the folders that are due: those of people who turned it on, each every so often or right
-/// after they asked for it. It acts as each person and sees only what is theirs, so finding out that someone did not
-/// turn it on is one small query, and Google is not asked. A failure with one does not stop the others.
+/// Every ten seconds, looks at the folders that are due: those of people who turned it on, each every so often or right
+/// after they asked for it. It acts as each person and sees only what is theirs. When nobody is due it is one small
+/// query, and Google is not asked. A failure with one does not stop the others.
 /// </summary>
 internal sealed class SyncBluecoinsJob(IServiceScopeFactory scopeFactory, ILogger<SyncBluecoinsJob> logger) : PeriodicJob(scopeFactory, logger)
 {
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
 
-    /// <summary>How long someone who asks to synchronise now may wait. Whoever is not due costs one query, and Google is not asked.</summary>
+    /// <summary>How long someone who asks to synchronise now may wait.</summary>
     protected override TimeSpan Interval => TimeSpan.FromSeconds(10);
 
     protected override async Task RunAsync(IServiceProvider services, CancellationToken cancellationToken)
@@ -53,7 +53,7 @@ internal sealed class SyncBluecoinsJob(IServiceScopeFactory scopeFactory, ILogge
         if (fetch is { Content: { } content, Copy: { } copy })
         {
             synced = await TrySyncAsync(person, services => services.GetRequiredService<ICommandHandler<SyncBluecoinsCommand, BluecoinsSyncResponse>>().HandleAsync(
-                new SyncBluecoinsCommand(content, copy.ModifiedAt, fetch.Matches, fetch.ConfirmedRemovals, Guid.NewGuid().ToString()), cancellationToken));
+                new SyncBluecoinsCommand(content, copy.ModifiedAt, fetch.Matches, fetch.ConfirmedRemovals, Guid.NewGuid().ToString(), copy.Hash), cancellationToken));
         }
 
         var noted = await ActAsync(person, services => services.GetRequiredService<ICommandHandler<RecordBluecoinsCheckCommand, BluecoinsCheck>>().HandleAsync(

@@ -195,6 +195,13 @@ public sealed partial class BluecoinsConnection : AggregateRoot, IOwned
     /// <summary>A copy written here, and not by the phone.</summary>
     public bool Wrote(long? lastChange) => lastChange is not null && lastChange == WrittenChange;
 
+    /// <summary>
+    /// Whether what that copy says was already taken. The change written last does not tell one written before it, when
+    /// a later write did not get there. One that was not synchronised, like one that waits for a confirmation, was not taken.
+    /// </summary>
+    public bool HasTaken(string? hash) =>
+        hash is not null && hash == CopyHash && LastCheck is not (BluecoinsCheck.NeedsConfirmation or BluecoinsCheck.InvalidCopy or BluecoinsCheck.OlderCopy);
+
     /// <summary>Said before writing, so that the copy is known even if what comes after fails.</summary>
     public void Writing(long lastChange) => WrittenChange = lastChange;
 

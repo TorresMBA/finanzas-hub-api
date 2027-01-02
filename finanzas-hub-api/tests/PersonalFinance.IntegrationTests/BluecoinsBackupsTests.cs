@@ -56,6 +56,10 @@ public class BluecoinsBackupsTests
         Assert.Equal(BluecoinsErrors.UnknownFormat, Backups.Read(Backup("ALTER TABLE TRANSACTIONSTABLE RENAME COLUMN amount TO amountNew;")).Error);
         Assert.Equal(BluecoinsErrors.UnknownFormat, Backups.Read(Backup("DROP TABLE ITEMTABLE; CREATE VIEW ITEMTABLE AS SELECT 1 AS itemTableID, 'x' AS itemName;")).Error);
 
+        // One that makes reading it calculate something huge.
+        Assert.Equal(BluecoinsErrors.NotABackup, Backups.Read(Backup(
+            "DROP TABLE LABELSTABLE; CREATE TABLE LABELSTABLE (labelsTableID INTEGER PRIMARY KEY, transactionIDLabels INTEGER, labelName TEXT AS (hex(zeroblob(1000000))) VIRTUAL); INSERT INTO LABELSTABLE VALUES (1, 1);")).Error);
+
         Assert.Empty(Leftovers().Except(before));
     }
 }

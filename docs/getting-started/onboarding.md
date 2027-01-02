@@ -53,25 +53,26 @@ Las versiones se fijan **una sola vez** en [`finanzas-hub-api/Directory.Packages
 
 | Paquete | Versión | Lo usa | Para qué |
 |---|---|---|---|
-| `Microsoft.EntityFrameworkCore` | 10.0.12 | Módulos, Infrastructure | `DbSet` en las interfaces `IXDb` y consultas LINQ |
-| `Microsoft.EntityFrameworkCore.Relational` | 10.0.12 | Infrastructure | Mapeos relacionales, transacciones |
-| `Microsoft.EntityFrameworkCore.Design` | 10.0.12 | Api, Infrastructure | Herramienta `dotnet-ef` (migraciones) |
+| `Microsoft.EntityFrameworkCore` | 10.0.16 | Módulos, Infrastructure | `DbSet` en las interfaces `IXDb` y consultas LINQ |
+| `Microsoft.EntityFrameworkCore.Relational` | 10.0.16 | Infrastructure | Mapeos relacionales, transacciones |
+| `Microsoft.EntityFrameworkCore.Design` | 10.0.16 | Api, Infrastructure | Herramienta `dotnet-ef` (migraciones) |
 | `Npgsql.EntityFrameworkCore.PostgreSQL` | 10.0.3 | Infrastructure | Proveedor PostgreSQL |
 | `EFCore.NamingConventions` | 10.0.1 | Infrastructure | Tablas y columnas en `snake_case` |
-| `Microsoft.Extensions.Identity.Stores` | 10.0.12 | Identity | `IdentityUser`, hashing, lockout |
-| `Microsoft.AspNetCore.Identity.EntityFrameworkCore` | 10.0.12 | Infrastructure | Store de Identity sobre `AppDbContext` |
-| `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` | 10.0.12 | Infrastructure | Claves de cookies y tokens guardadas en la base (un redespliegue no cierra sesiones) |
+| `Microsoft.Extensions.Identity.Stores` | 10.0.16 | Identity | `IdentityUser`, hashing, lockout |
+| `Microsoft.AspNetCore.Identity.EntityFrameworkCore` | 10.0.16 | Infrastructure | Store de Identity sobre `AppDbContext` |
+| `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` | 10.0.16 | Infrastructure | Claves de cookies y tokens guardadas en la base (un redespliegue no cierra sesiones) |
+| `Microsoft.Data.Sqlite` | 10.0.16 | Infrastructure | Leer y escribir la copia de Bluecoins, que es un SQLite |
 | `ClosedXML` | 0.105.0 | Infrastructure | Leer Excel de bancos y exportar reportes a `.xlsx` |
-| `Microsoft.AspNetCore.OpenApi` | 10.0.12 | Api | Genera `openapi/v1.json` |
+| `Microsoft.AspNetCore.OpenApi` | 10.0.16 | Api | Genera `openapi/v1.json` |
 | `Scalar.AspNetCore` | 2.18.0 | Api | Explorador interactivo de la API |
-| `Microsoft.Extensions.Hosting` | 10.0.12 | Worker | Host genérico de los jobs |
+| `Microsoft.Extensions.Hosting` | 10.0.16 | Worker | Host genérico de los jobs |
 | `OpenTelemetry.Extensions.Hosting` | 1.19.1 | Infrastructure | Registro de OpenTelemetry |
 | `OpenTelemetry.Exporter.OpenTelemetryProtocol` | 1.19.1 | Infrastructure | Exportador OTLP |
 | `OpenTelemetry.Instrumentation.AspNetCore` | 1.19.0 | Infrastructure | Spans de peticiones HTTP |
 | `OpenTelemetry.Instrumentation.Http` | 1.19.0 | Infrastructure | Spans de llamadas salientes (WhatsApp) |
 | `Npgsql.OpenTelemetry` | 10.0.3 | Infrastructure | Spans de SQL |
 | `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk` | 2.9.3 / 3.1.5 / 18.10.1 | Tests | Framework de tests |
-| `Microsoft.AspNetCore.Mvc.Testing` | 10.0.12 | IntegrationTests | API real en memoria (`WebApplicationFactory`) |
+| `Microsoft.AspNetCore.Mvc.Testing` | 10.0.16 | IntegrationTests | API real en memoria (`WebApplicationFactory`) |
 | `Testcontainers.PostgreSql` | 4.16.0 | IntegrationTests | PostgreSQL desechable en Docker |
 | `NetArchTest.Rules` | 1.3.2 | ArchitectureTests | Reglas de dependencias entre capas y módulos |
 
@@ -226,7 +227,7 @@ Entre módulos solo se guarda el **id** del otro (`CategoryId`), nunca una propi
 No se hablan directamente. Comparten base de datos y código (`AddInfrastructure`):
 
 - La API **encola** (fila en `platform.outgoing_emails` o en la cola de envíos de `notifications`).
-- El Worker la **procesa** con jobs periódicos (`Jobs/<Módulo>`, base `PeriodicJob`): `SendEmailsJob`, `SendWhatsAppJob`, `RunDueOccurrencesJob` (movimientos programados) y `PurgeExpiredIdempotencyKeysJob`.
+- El Worker la **procesa** con jobs periódicos (`Jobs/<Módulo>`, base `PeriodicJob`): `SendEmailsJob`, `SendWhatsAppJob`, `RunDueOccurrencesJob` (movimientos programados), `SyncBluecoinsJob`, `HeartbeatJob`, `PurgeExpiredIdempotencyKeysJob` y `PurgeNotificationHistoryJob`.
 - Si el Worker está parado, lo encolado espera; no se pierde.
 
 ### 5.4 Frontend ↔ API
@@ -242,6 +243,7 @@ No se hablan directamente. Comparten base de datos y código (`AddInfrastructure
 |---|---|---|
 | SMTP (Mailpit en local) | Worker, `SendEmailsJob` | `EmailDispatcher`. Sin `Email:SmtpHost` escribe `.eml` en disco |
 | WhatsApp Cloud API (Meta Graph) | Worker, `SendWhatsAppJob`; el webhook entra por la API | `WhatsAppSender` con `HttpClient`; firma del webhook verificada con `AppSecret` |
+| Google Drive | Worker, `SyncBluecoinsJob`; la API, al conectar la carpeta y al revisar | `GoogleBluecoinsDrive` con `HttpClient` y una cuenta de servicio. Sin ella no se ofrece |
 | Collector OTLP (Aspire Dashboard en local) | API y Worker | `OTEL_EXPORTER_OTLP_ENDPOINT` |
 
 ---
@@ -293,7 +295,7 @@ tools/migrate.ps1                          # aplica las pendientes
 
 En Development la API aplica las migraciones al arrancar (`Database:MigrateOnStartup`). En despliegue se aplican **antes** de cambiar los contenedores con `docker run <imagen> migrate`; si fallan, no se despliega. Revisa siempre el SQL generado y lee [migrations.md](../backend/migrations.md) y [data-model.md](../backend/data-model.md).
 
-**La referencia completa está en [backend/database.md](../backend/database.md)**: las 47 tablas con sus columnas, claves, índices, restricciones `CHECK`, claves foráneas y un diagrama ER por esquema. Su parte de referencia se genera desde el snapshot de EF: después de cada migración, `node tools/update-db-docs.mjs` (desde `finanzas-hub-api`).
+**La referencia completa está en [backend/database.md](../backend/database.md)**: las 53 tablas con sus columnas, claves, índices, restricciones `CHECK`, claves foráneas y un diagrama ER por esquema. Su parte de referencia se genera desde el snapshot de EF: después de cada migración, `node tools/update-db-docs.mjs` (desde `finanzas-hub-api`).
 
 ---
 
@@ -352,7 +354,7 @@ Porciones verticales: dominio → handler → migración → endpoint → seguri
 
 ## 12. CI/CD y despliegue
 
-Un pipeline de Jenkins por repositorio: build, tests unitarios y de arquitectura (los de integración se corren en local), SonarQube, Semgrep y Trivy, imágenes, y despliegue a dev con migraciones previas; prod con aprobación manual. API y Worker comparten imagen; el nginx del frontend reenvía `/api`, `/hubs` y `/webhooks` a la API.
+Un pipeline de Jenkins por repositorio: build, tests unitarios, de arquitectura y de integración (los E2E se corren en local), SonarQube, Semgrep y Trivy, imágenes, y despliegue a dev con migraciones previas; prod con aprobación manual. API y Worker comparten imagen; el nginx del frontend reenvía `/api`, `/hubs` y `/webhooks` a la API.
 
 - Pipelines: [devops/ci-cd.md](../devops/ci-cd.md).
 - Desplegar en Mercury o en cualquier otro servidor: [devops/deployment.md](../devops/deployment.md).
