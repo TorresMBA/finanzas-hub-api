@@ -16,7 +16,7 @@ Los secretos y dónde se guardan están en [secrets.md](secrets.md); las claves 
 | Base de datos | PostgreSQL 17 (gestionado o en contenedor) | 5432 | 1 |
 | Migraciones | La imagen de la API con el argumento `migrate`: aplica y termina | — | Una ejecución por despliegue |
 
-Servicios externos opcionales: un servidor SMTP (correos), la Cloud API de WhatsApp (Meta) y un colector OTLP (telemetría). Sin ellos la aplicación funciona: los correos y los WhatsApp se escriben como archivos y la telemetría no se exporta.
+Servicios externos: un servidor SMTP (correos), obligatorio en Production; y tres opcionales, la Cloud API de WhatsApp (Meta), Google Drive (Bluecoins) y un colector OTLP (telemetría). Sin los opcionales la aplicación funciona igual, sin esa parte.
 
 ```mermaid
 flowchart LR
@@ -50,7 +50,7 @@ Antes de elegir dónde desplegar, comprueba que la plataforma cumple esto:
 | **Una sola instancia del Worker, siempre encendida** | Los jobs se ejecutan cada pocos minutos sin que llegue ninguna petición. Una plataforma que escala a cero o que solo da CPU mientras atiende peticiones no sirve para el Worker |
 | **PostgreSQL 17** accesible desde la API, el Worker y el paso de migraciones | Una sola base para todo |
 | **Un paso previo al despliegue** que ejecute las migraciones | Las migraciones no se aplican al arrancar fuera de Development |
-| Salida a Internet desde el Worker | SMTP y `graph.facebook.com`, si se usan |
+| Salida a Internet desde el Worker | SMTP; `graph.facebook.com` si se usa WhatsApp; `www.googleapis.com` y `oauth2.googleapis.com` si se usa Bluecoins con Google Drive (también desde la API) |
 | Entrada pública a `/webhooks/v1/whatsapp` | Solo si se usa WhatsApp: Meta llama a esa URL |
 
 ---
@@ -101,6 +101,7 @@ En el contenedor `ASPNETCORE_ENVIRONMENT` (o `DOTNET_ENVIRONMENT`) vale `Product
 | `Email__SmtpHost` | **Sí**: en Production no arranca sin ella (la API también encola correos) | Como en el Worker |
 | `Auth__OpenRegistration` | No | `false` por defecto: solo se crea una cuenta con invitación, salvo la primera de la instalación |
 | `WhatsApp__Enabled` | No | `false` por defecto. Con `true` exige `AccessToken`, `PhoneNumberId`, `AppSecret` y `VerifyToken` o no arranca |
+| `Bluecoins__GoogleServiceAccount` | No | Clave de la cuenta de servicio en base64. Vacía, la sincronización con Google Drive no se ofrece. Ver [bluecoins-drive.md](bluecoins-drive.md) |
 | `WhatsApp__VerifyToken`, `WhatsApp__AppSecret` | Si usas WhatsApp | Ver [secrets.md](secrets.md) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | No | `http://otel-collector:4317`. Sin ella los logs solo van a la salida estándar, en JSON |
 | `RateLimiting__AuthPermitsPerMinute` | No | 20 por defecto |
@@ -112,7 +113,8 @@ Production comprueba la configuración al arrancar (`ProductionSettings` en Infr
 | Variable | Obligatoria | Ejemplo |
 |---|---|---|
 | `ConnectionStrings__PersonalFinance` | **Sí** | La misma que la API |
-| `Frontend__BaseUrl` | Sí, en la práctica | La misma que la API |
+| `Frontend__BaseUrl` | **Sí** | La misma que la API |
+| `Bluecoins__GoogleServiceAccount` | No | La misma que la API. Ver [bluecoins-drive.md](bluecoins-drive.md) |
 | `Email__SmtpHost`, `Email__SmtpPort`, `Email__SmtpUser`, `Email__SmtpPassword`, `Email__SmtpEnableSsl`, `Email__From` | **Sí** (`SmtpHost`): en Production no arranca sin ella | `SmtpEnableSsl` es `true` por defecto (STARTTLS en el 587) |
 | `WhatsApp__Enabled` | No | Igual que en la API: los dos deben coincidir |
 | `WhatsApp__AccessToken`, `WhatsApp__PhoneNumberId`, `WhatsApp__NoticeTemplate`, `WhatsApp__CodeTemplate` | Con `WhatsApp__Enabled=true` | |
@@ -394,13 +396,13 @@ Mercury es el servidor propio donde corre PersonalHub. Aplica el escenario 6.1 c
 | Job del backend | Carpeta `dotnet` de Jenkins, Script Path `finanzas-hub-api/Jenkinsfile`, agente `dotnet-10.0` |
 | Job del frontend | Carpeta `javascript/angular`, Script Path `Jenkinsfile`, agente `node-22` |
 | Ambientes | `dev` (automático en cada push) y `prod` (con aprobación manual en Jenkins, durante un día como máximo) |
-| Contenedores | `finanzas-hub-api-<env>`, `finanzas-hub-worker-<env>` (límite 256 MB) y `finanzas-hub-web-<env>` (128 MB), todos en el puerto 8080 |
+| Contenedores | `finanzas-hub-api-<env>`, `finanzas-hub-worker-<env>` (límite 456 MB) y `finanzas-hub-web-<env>` (128 MB), todos en el puerto 8080 |
 | Configuración | `/srv/mercury/apps/<env>/finanzas-hub-api.env`, `finanzas-hub-worker.env` y `finanzas-hub-web.env` (este último con `API_UPSTREAM=finanzas-hub-api-<env>:8080`) |
 | Etiqueta de la imagen | El número de build de Jenkins |
 
 El pipeline del backend:
 
-1. Restore, build Release, tests unitarios y de arquitectura, con el análisis de SonarQube alrededor.
+1. Restore, build Release, tests unitarios, de arquitectura y de integración (sobre un PostgreSQL desechable), con el análisis de SonarQube alrededor.
 2. En paralelo, el quality gate de SonarQube y el análisis de seguridad (`mercury-ci semgrep`, `mercury-ci trivy-fs`).
 3. `dotnet publish` de API y Worker; `mercury-ci package` construye las dos imágenes con la Dockerfile del repositorio y `mercury-ci trivy-image` analiza la imagen.
 4. **Deploy dev**: comprueba que existen los dos `.env`, descarga la imagen nueva, aplica las migraciones en un contenedor de un solo uso con el compose de despliegue del servidor (`compose.deploy.yaml`, misma red y mismo `.env` que la API) y, solo si salen bien, `mercury-ci deploy` de la API y del Worker.

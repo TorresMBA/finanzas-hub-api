@@ -21,7 +21,7 @@ Tablero de avance. Se actualiza al empezar y al terminar cada fase. El alcance d
 | 12 | Reporting | ✅ Completada | 15-oct-2026 |
 | 13 | Investments | ✅ Completada | 15-oct-2026 |
 | 1.0 | Endurecimiento para producción: seguridad, accesibilidad, usabilidad, operación y documentación | ✅ Completada (falta verificarla en Mercury, ver abajo) | 8-nov-2026 |
-| 14 | Tarjetas avanzadas y FX | ⏳ Pendiente (siguiente, en la 1.1) | — |
+| 14 | Tarjetas avanzadas y FX | ⏳ Pendiente (en la 1.7) | — |
 
 Estados: ⏳ pendiente, 🚧 en curso, ✅ completada, ❌ descartada.
 
@@ -110,11 +110,13 @@ Fase 2 hecha el 1-ene-2027, en la 1.4.0: la sincronización con el ledger, subie
 
 Fases 3 y 4 hechas el 1-ene-2027, en la 1.4.0 (desplegable con la API 1.4.1): la conexión con Google Drive, el job del Worker y la pantalla para activarlo ([integrations.md](../modules/integrations.md#google-drive-1-ene-2027)). En local, 343 tests del backend, 175 de la web y 35 E2E en verde.
 
-La persona la probó en local con su Drive. Pendiente: poner la clave en el servidor ([bluecoins-drive.md](../devops/bluecoins-drive.md)).
+La persona la probó en local con su Drive. Cómo se pone la clave en el servidor: [bluecoins-drive.md](../devops/bluecoins-drive.md).
+
+**Auditoría general**, hecha el 1-ene-2027 sobre la 1.6.0: integridad, seguridad, confiabilidad, escalabilidad y documentación. Lo corregido está en [CHANGELOG.md](../../CHANGELOG.md), en la 1.6.1, junto con el aumento de memoria del Worker a 456 MB. Pendiente: actualizar Vite y `@angular/build`, que solo afectan al desarrollo.
 
 **Enviar a Bluecoins** ([ADR-026](../adr/ADR-026-escribir-en-bluecoins.md)), hecho el 1-ene-2027, en la 1.5.0: lo registrado en la web llega a la app. El formato y el comportamiento se comprobaron antes con un segundo celular. El mismo día se probó en local con la app y el Drive reales: llegaron gastos y transferencias, y una edición hecha en el celular volvió a la web sin duplicar nada. Pendiente: probar con la app un ingreso, y un gasto sin conexión en el celular mientras la web envía otro; enviar cuentas en otra moneda.
 
-**Plantilla de Excel para importar**, hecha el 1-ene-2027, en la 1.6.0: se descarga con las cuentas y categorías propias en listas desplegables ([integrations.md](../modules/integrations.md#plantilla-propia-1-ene-2027)). Comprobada con Excel. Al importarla va también a Bluecoins si el envío está activo, salvo que se apague; probado en local con la app real. Una importación de cualquier formato se puede [deshacer](../modules/integrations.md#deshacer-una-importación-1-ene-2027) entera. Con esto se completa la [1.6](plan-webapp.md#16-importar-con-plantilla-propia).
+**Plantilla de Excel para importar**, hecha el 1-ene-2027, en la 1.6.0: se descarga con las cuentas y categorías propias en listas desplegables ([integrations.md](../modules/integrations.md#plantilla-propia-1-ene-2027)). Comprobada con Excel. Al importarla va también a Bluecoins si el envío está activo, salvo que se apague; probado en local con la app real. Una importación de cualquier formato se puede [deshacer](../modules/integrations.md#deshacer-una-importación-1-ene-2027) entera. Con esto se completa la [1.6](plan-webapp.md#16-importar-con-plantilla-propia), en prod desde el 1-ene-2027 (API y Worker, build 43; web, build 38).
 
 Qué probar a mano de todo lo de estos días: [manual-de-pruebas.md](../product/manual-de-pruebas.md).
 
@@ -197,7 +199,6 @@ Lo que una fase cerrada no hizo y sigue debiéndose. Al retomar un punto, se bor
 
 | Pendiente | Se retoma |
 |---|---|
-| El reembolso resta del consumo | Cuando el ledger permita registrar un reembolso |
 | Presupuesto semanal y acumular lo no gastado | Sin fecha (OQ-17) |
 | Span del cálculo del presupuesto | Sin fecha |
 | Pagos fijos del mes con su vencimiento y «Marcar pagado» (rediseño v2, 17-oct-2026) | Sin fecha. Un presupuesto fijo no está ligado a sus movimientos programados; «Fijos por pagar» es lo que le falta a cada presupuesto fijo para llegar a su límite. Ligarlos pide que Budgets lea los pagos programados de la categoría, pagados y pendientes |
@@ -234,7 +235,6 @@ Lo que una fase cerrada no hizo y sigue debiéndose. Al retomar un punto, se bor
 
 | Pendiente | Se retoma |
 |---|---|
-| Editar un gasto compartido | Sin fecha. Se cancela (si nadie pagó aún) y se registra de nuevo |
 | Borrador de un gasto y publicación aparte | Sin fecha. Un gasto se registra ya publicado |
 | Elegir a qué gastos va un pago | Sin fecha. Un pago cubre los gastos más antiguos primero |
 | Anular el movimiento del otro lado al anular un pago o cancelar un gasto | Hecho el 18-oct-2026. Dejarlo creaba dinero que no existía en la cuenta del otro. Se anula con `ILedgerPosting.VoidLinkedAsync`, solo el movimiento cuyo id guarda el pago o el gasto, y al otro lado se le avisa |
@@ -334,4 +334,3 @@ Lo que una fase cerrada no hizo y sigue debiéndose. Al retomar un punto, se bor
 | Rendimiento anual frente a la inflación y «Perfil» del mock | Sin fecha: es dato externo |
 | `Asset` y `PriceSnapshot` como agregados propios | No hicieron falta: el instrumento (nombre, ticker, institución) va en la posición y cada valuación en `holding_valuations`. Se separan si varias personas siguen el mismo activo con precios compartidos |
 | Renovar un depósito al vencer | Sin fecha. Se rescata y se abre otro |
-| Vencimientos de depósitos en el Calendario | Sin fecha. Hoy llegan como aviso una semana antes |

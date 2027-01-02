@@ -1,6 +1,6 @@
-# Manual de pruebas: cambios del 29 al 31 de diciembre de 2026
+# Manual de pruebas: de la 1.1.0 a la 1.6.0
 
-Guía para probar a mano, en dev, lo que cambió en tres días: las versiones 1.1.0 a 1.3.0. Cada prueba dice qué hacer y qué debe pasar. El detalle técnico está en [CHANGELOG.md](../../CHANGELOG.md).
+Guía para probar a mano, en dev, lo que cambió entre las versiones 1.1.0 y 1.6.0. Cada prueba dice qué hacer y qué debe pasar. El detalle técnico está en [CHANGELOG.md](../../CHANGELOG.md).
 
 - **Tiempo:** unos 45 minutos. Si tienes poco, haz las marcadas con ★.
 - **Datos:** usa nombres y montos inventados. Lo que se registra no se borra, se anula: no lo pruebes en prod.
@@ -63,7 +63,7 @@ Con tu exportación real, ten en cuenta:
 
 - Si dos cuentas de Bluecoins se llaman igual, renombra una antes de exportar: el CSV no permite distinguirlas.
 - Las transferencias con una cuenta oculta, o cuya otra mitad se eliminó, no entran.
-- Lo importado no se deshace de una vez: se anula movimiento por movimiento.
+- Una importación se puede deshacer entera (ver 3.30).
 
 ### Sincronización automática (1.4.0)
 

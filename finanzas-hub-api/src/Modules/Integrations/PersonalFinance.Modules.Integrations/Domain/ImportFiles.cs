@@ -119,13 +119,32 @@ public static partial class ImportFileReader
         return table.Index().Skip(1).Select(row =>
         {
             var cells = row.Item;
-            var signed = amount >= 0 ? ParseAmount(Cell(cells, amount)) : (ParseAmount(Cell(cells, deposit)) ?? 0) - Math.Abs(ParseAmount(Cell(cells, charge)) ?? 0);
+            var signed = amount >= 0 ? StatementAmount(Cell(cells, amount)) : (StatementAmount(Cell(cells, deposit)) ?? 0) - Math.Abs(StatementAmount(Cell(cells, charge)) ?? 0);
             var day = ParseDate(Cell(cells, date), dayFirst);
             return new ParsedRow(
-                row.Index + 1, signed > 0 ? ImportKind.Income : ImportKind.Expense, day, Math.Abs(signed ?? 0), null, CurrencyOf(Cell(cells, currency)),
-                Cut(Cell(cells, description), 120) ?? "Movimiento importado", null, string.Empty, null, null, Cell(cells, category), [],
-                day is null ? "Fecha no reconocida." : signed is null or 0 ? "Monto vacío o en cero." : null);
+                row.Index + 1, signed > 0 ? ImportKind.Income : ImportKind.Expense, day, Cents(signed), null, CurrencyOf(Cell(cells, currency)),
+                Cut(Cell(cells, description), 120) ?? "Movimiento importado", null, string.Empty, null, null, Cut(Cell(cells, category), 200) ?? string.Empty, [],
+                day is null ? "Fecha no reconocida." : StatementError(signed, signed?.Scale == 3));
         }).ToList();
+    }
+
+    /// <summary>Null for one that is beyond money, like one that is not there.</summary>
+    private static decimal? StatementAmount(string text) => ParseAmount(text) is { } value && Math.Abs(value) <= MaxAmount ? value : null;
+
+    private static decimal Cents(decimal? signed) => decimal.Round(Math.Abs(signed ?? 0), 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// With exactly three decimals, "1.234" may be a thousand or one: it is not guessed. The sum of two cells of Excel
+    /// may carry noise far beyond the cents, and that is not a mistake.
+    /// </summary>
+    private static string? StatementError(decimal? signed, bool isAmbiguous)
+    {
+        if (signed is not { } value || Cents(value) == 0)
+        {
+            return "Monto vacío, en cero o demasiado grande.";
+        }
+
+        return isAmbiguous || Math.Abs(Math.Abs(value) - Cents(value)) > 0.000001m ? "El monto tiene más de dos decimales: escríbelo sin separador de miles." : null;
     }
 
     // --- OFX.
@@ -142,14 +161,14 @@ public static partial class ImportFileReader
         return OfxTransaction().Matches(text).Index().Select(found =>
         {
             var block = found.Item.Groups[1].Value;
-            var signed = ParseAmount(Tag(block, "TRNAMT"));
+            var signed = StatementAmount(Tag(block, "TRNAMT"));
             var posted = Tag(block, "DTPOSTED");
             DateOnly? day = posted.Length >= 8 && DateOnly.TryParseExact(posted[..8], "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ? parsed : null;
             var (name, memo) = (Tag(block, "NAME"), Tag(block, "MEMO"));
             return new ParsedRow(
-                found.Index + 1, signed > 0 ? ImportKind.Income : ImportKind.Expense, day, Math.Abs(signed ?? 0), null, currency,
+                found.Index + 1, signed > 0 ? ImportKind.Income : ImportKind.Expense, day, Cents(signed), null, currency,
                 Cut(name.Length > 0 ? name : memo, 120) ?? "Movimiento importado", name.Length > 0 ? Cut(memo, 500) : null, string.Empty, null, null, string.Empty, [],
-                day is null ? "Fecha no reconocida." : signed is null or 0 ? "Monto vacío o en cero." : null);
+                day is null ? "Fecha no reconocida." : StatementError(signed, isAmbiguous: false));
         }).ToList();
     }
 
@@ -275,5 +294,16 @@ public static class TextKey
     {
         var plain = new string((text ?? string.Empty).Normalize(NormalizationForm.FormD).Where(character => char.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark).ToArray());
         return string.Join(' ', plain.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>
+    /// The one with that name as it is written or, when none has it, the only one that differs in accents or spaces.
+    /// Null when several do: nobody guesses where the money goes.
+    /// </summary>
+    public static T? Find<T>(IEnumerable<T> named, Func<T, string> nameOf, string? text) where T : class
+    {
+        var (key, name) = (Of(text), text?.Trim());
+        var alike = named.Where(one => Of(nameOf(one)) == key).ToList();
+        return alike.Find(one => string.Equals(nameOf(one).Trim(), name, StringComparison.OrdinalIgnoreCase)) ?? (alike.Count == 1 ? alike[0] : null);
     }
 }

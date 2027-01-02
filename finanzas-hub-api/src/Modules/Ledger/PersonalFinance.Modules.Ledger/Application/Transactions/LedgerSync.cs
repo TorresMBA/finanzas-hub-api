@@ -53,7 +53,8 @@ internal sealed class LedgerSync(
 
         var ids = operations.ConvertAll(operation => (Guid?)operation.Id);
         var inUse = await usages.InUseAsync(cancellationToken);
-        inUse.UnionWith(await db.Operations.Where(fee => ids.Contains(fee.SourceId)).Select(fee => fee.SourceId!.Value).ToListAsync(cancellationToken));
+        inUse.UnionWith(await db.Operations.Where(fee => ids.Contains(fee.SourceId) && fee.Status != OperationStatus.Voided)
+            .Select(fee => fee.SourceId!.Value).ToListAsync(cancellationToken));
         var names = await tags.GetNamesAsync(operations.SelectMany(operation => operation.Tags).Select(tag => tag.TagId).Distinct().ToList(), cancellationToken);
         return operations.ConvertAll(operation => new LedgerOutgoingMovement(
             operation.Id, operation.CreatedAt, ItemOf(operation, names), CanBeAdopted(operation) && !inUse.Contains(operation.Id)));
@@ -96,19 +97,19 @@ internal sealed class LedgerSync(
             var error = loaded.IsFailure ? loaded.Error : LedgerErrors.Unauthenticated;
             return new LedgerSyncOutcome(
                 batch.Posts.Select(_ => (Guid?)null).ToList(), batch.Posts.Index().ToDictionary(post => post.Index, _ => error),
-                batch.Writes.Index().ToDictionary(write => write.Index, _ => error));
+                batch.Writes.Index().ToDictionary(write => write.Index, _ => error), batch.Adoptions.Select(adoption => adoption.OperationId).ToHashSet());
         }
 
         var ids = batch.Writes.Select(write => write.OperationId).Concat(batch.Voids).Concat(batch.Adoptions.Select(adoption => adoption.OperationId)).Concat(batch.Releases ?? []).ToList();
         var operations = await db.Operations.Include(operation => operation.Entries).Include(operation => operation.Tags)
             .Where(operation => ids.Contains(operation.Id)).ToDictionaryAsync(operation => operation.Id, cancellationToken);
 
-        Adopt(batch.Adoptions, operations, userId);
+        var refusedAdoptions = Adopt(batch.Adoptions, operations, await ChangedAsync(batch.Adoptions, cancellationToken), userId);
         Void(batch, operations, userId);
         Release(batch.Releases ?? [], operations, userId);
         var refusedWrites = Write(batch.Writes, operations, loaded.Value, userId);
         var (posted, refusedPosts) = Post(batch, loaded.Value, userId);
-        return new LedgerSyncOutcome(posted, refusedPosts, refusedWrites);
+        return new LedgerSyncOutcome(posted, refusedPosts, refusedWrites, refusedAdoptions);
     }
 
     private (IReadOnlyList<Guid?> Posted, IReadOnlyDictionary<int, Error> Refused) Post(LedgerSyncBatch batch, MovementContext context, Guid userId)
@@ -192,15 +193,37 @@ internal sealed class LedgerSync(
         }
     }
 
-    private void Adopt(IReadOnlyList<LedgerSyncAdoption> adoptions, Dictionary<Guid, Operation> operations, Guid userId)
+    /// <summary>The movements that no longer are what the other application was told. Read after loading them, so a change saved later conflicts.</summary>
+    private async Task<HashSet<Guid>> ChangedAsync(IReadOnlyList<LedgerSyncAdoption> adoptions, CancellationToken cancellationToken)
     {
-        var adopted = new List<Guid>();
-        foreach (var adoption in adoptions)
+        var sent = adoptions.Where(adoption => adoption.AsSent is not null).ToDictionary(adoption => adoption.OperationId, adoption => adoption.AsSent!);
+        if (sent.Count == 0)
+        {
+            return [];
+        }
+
+        var unchanged = (await GetOutgoingAsync(clock.UtcNow, sent.Keys, cancellationToken))
+            .Where(now => now.CanBeAdopted && sent.TryGetValue(now.OperationId, out var item) && AreSame(now.Item, item)).Select(now => now.OperationId);
+        return sent.Keys.Except(unchanged).ToHashSet();
+    }
+
+    private static bool AreSame(LedgerImportItem one, LedgerImportItem other) =>
+        one with { Tags = other.Tags } == other && one.Tags.Order(StringComparer.Ordinal).SequenceEqual(other.Tags.Order(StringComparer.Ordinal));
+
+    /// <returns>Those that are not adopted.</returns>
+    private HashSet<Guid> Adopt(IReadOnlyList<LedgerSyncAdoption> adoptions, Dictionary<Guid, Operation> operations, HashSet<Guid> changed, Guid userId)
+    {
+        var (adopted, refused) = (new List<Guid>(), changed);
+        foreach (var adoption in adoptions.Where(adoption => !changed.Contains(adoption.OperationId)).ToList())
         {
             if (operations.TryGetValue(adoption.OperationId, out var operation) && operation.IsEffective && CanBeAdopted(operation))
             {
                 operation.AttributeTo(Module, SourceType, adoption.SourceId);
                 adopted.Add(operation.Id);
+            }
+            else
+            {
+                refused.Add(adoption.OperationId);
             }
         }
 
@@ -208,6 +231,8 @@ internal sealed class LedgerSync(
         {
             Record("ledger.sync.adopted", adopted[0], userId, null, new { adopted.Count, Operations = adopted });
         }
+
+        return refused;
     }
 
     private void Release(IReadOnlyList<Guid> releases, Dictionary<Guid, Operation> operations, Guid userId)

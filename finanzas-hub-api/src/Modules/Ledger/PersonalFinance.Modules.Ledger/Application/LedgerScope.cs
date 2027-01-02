@@ -47,13 +47,16 @@ internal sealed class LedgerScope(ICurrentUser currentUser, IBook workspace, ICl
     }
 }
 
-/// <summary>The only place a balance comes from: the sum of the effective entries of an account.</summary>
+/// <summary>
+/// The only place a balance comes from: the sum of the effective entries of an account. The accounts are named, besides
+/// the owner filter of the entries, so that only those of the person are read and not those of everybody.
+/// </summary>
 internal sealed class AccountBalances(ILedgerDb db)
 {
     /// <param name="asOf">Leaves out what happened after that day. Null counts everything.</param>
     public async Task<IReadOnlyDictionary<Guid, decimal>> AllAsync(CancellationToken cancellationToken, DateOnly? asOf = null) =>
         await db.Entries.AsNoTracking()
-            .Where(entry => entry.IsEffective && (asOf == null || entry.OccurredOn <= asOf))
+            .Where(entry => entry.IsEffective && db.Accounts.Select(account => account.Id).Contains(entry.AccountId) && (asOf == null || entry.OccurredOn <= asOf))
             .GroupBy(entry => entry.AccountId)
             .Select(group => new { AccountId = group.Key, Balance = group.Sum(entry => entry.SignedAmount) })
             .ToDictionaryAsync(row => row.AccountId, row => row.Balance, cancellationToken);

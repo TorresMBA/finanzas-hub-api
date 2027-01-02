@@ -11,14 +11,14 @@ flowchart TB
         HUB["Hub SignalR<br/>/hubs/realtime"]
     end
     subgraph Worker["Proceso: PersonalFinance.Worker"]
-        JOBS["Jobs<br/>envíos, scheduler, importación, limpieza"]
+        JOBS["Jobs<br/>envíos, programados, Bluecoins, limpieza"]
     end
     MODS["12 módulos + Infrastructure<br/>(la misma aplicación en los dos procesos)"]
-    DB[("PostgreSQL<br/>12 esquemas de módulo + platform")]
+    DB[("PostgreSQL<br/>11 esquemas de módulo + platform")]
     OTEL["Colector OTLP<br/>local: Aspire Dashboard<br/>Azure: Application Insights"]
     SMTP["SMTP<br/>local: Mailpit"]
     META["WhatsApp Cloud API"]
-    FS["Almacén de archivos<br/>local: disco"]
+    GD["Google Drive<br/>carpeta de Bluecoins"]
 
     SPA -->|"REST"| HTTP
     SPA <-->|"WebSocket"| HUB
@@ -27,11 +27,12 @@ flowchart TB
     HOOK --> MODS
     JOBS --> MODS
     MODS --> DB
-    MODS --> FS
+    HTTP --> GD
+    JOBS --> GD
     JOBS --> SMTP
     JOBS --> META
     Api --> OTEL
     Worker --> OTEL
 ```
 
-Los dos procesos solo se comunican a través de la base de datos: la API encola (envíos, sesiones de importación) y el Worker procesa.
+Los dos procesos solo se comunican a través de la base de datos: la API encola (envíos, peticiones de sincronizar) y el Worker procesa.

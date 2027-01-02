@@ -8,7 +8,7 @@
 | Posee | Esquema `notifications` |
 | Consulta de otros | `Identity.Contracts` (correo y nombre del destinatario) |
 | Expone | `INotificationPublisher.Publish(NotificationRequest)`, `IDirectMessenger.Send(userId, channel, text)` |
-| Eventos | `InboundMessageReceived` (I), `NotificationCreated` (D, dispara tiempo real), `DeliveryFailed` (D) |
+| Eventos | `InboundMessageReceived` (público) |
 
 No conoce a los módulos de negocio. Cada módulo decide qué avisar y con qué texto; Notifications decide por qué canales, cuándo y sin duplicar.
 
@@ -30,7 +30,7 @@ La bandeja y los ajustes son de la persona, no del workspace: sus tablas no llev
 
 Publican hoy: Budgets (`EvaluateBudgetThresholds`, al reaccionar a `LedgerOperationChanged`) y Ledger (`NotifyLargeMovement`).
 
-Diferido: la purga a los 90 días. Las diferencias con el diseño están en [phases.md](../roadmap/phases.md).
+Las diferencias con el diseño están en [phases.md](../roadmap/phases.md).
 
 ## Estado tras la fase 11
 

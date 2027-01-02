@@ -12,6 +12,7 @@ using PersonalFinance.BuildingBlocks.Application.Messaging;
 using PersonalFinance.BuildingBlocks.Application.Security;
 using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Infrastructure.Persistence;
+using PersonalFinance.Modules.Integrations.Application.Abstractions;
 using PersonalFinance.Modules.Ledger.Application.Abstractions;
 using PersonalFinance.Modules.Ledger.Domain;
 using PersonalFinance.Modules.Workspaces.Contracts.Events;
@@ -86,6 +87,21 @@ internal sealed class WriteThenFailHandler(ILedgerDb db, AppDbContext context, I
         audit.Record(new AuditEntry("ledger", "ledger.test.written", "marker", command.MarkerId));
         await context.SaveChangesAsync(cancellationToken);
         return Error.BusinessRule("test.forced_failure", "Rejected after writing.");
+    }
+}
+
+/// <summary>The real writer of Bluecoins, which lets a test do something while a copy is being made.</summary>
+internal sealed class InterruptedBluecoinsWriter(IBluecoinsWriter inner, ApiFixture api) : IBluecoinsWriter
+{
+    public Result<BluecoinsNewCopy> Add(byte[] copy, byte[] tracker, IReadOnlyList<BluecoinsAddition> additions)
+    {
+        if (api.WhileWriting is { } meanwhile)
+        {
+            api.WhileWriting = null;
+            Task.Run(meanwhile).GetAwaiter().GetResult();
+        }
+
+        return inner.Add(copy, tracker, additions);
     }
 }
 

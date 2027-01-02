@@ -44,7 +44,7 @@ def deployAll(String targetEnv) {
       unset ConnectionStrings__PersonalFinance
 
       mercury-ci deploy "$APP" "$TARGET_ENV" "$TAG"
-      APP_MEM_LIMIT=256m mercury-ci deploy "$WORKER_APP" "$TARGET_ENV" "$TAG"
+      APP_MEM_LIMIT=456m mercury-ci deploy "$WORKER_APP" "$TARGET_ENV" "$TAG"
     '''
   }
 }

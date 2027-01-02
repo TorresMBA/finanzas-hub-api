@@ -23,7 +23,7 @@ sequenceDiagram
     H->>CAT: Valida categoría y tipo
     H->>H: Operation.PostExpense() devuelve Result
     DEC->>DB: INSERT operation, entry, audit_log, idempotency_key
-    DEC->>BUD: OperationPosted (en proceso)
+    DEC->>BUD: LedgerOperationChanged (en proceso)
     BUD->>DB: Consumo vs umbral, registra alerta única
     BUD->>NOT: Publish(presupuesto al 90 %)
     NOT->>DB: INSERT notification, deliveries

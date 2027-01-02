@@ -22,7 +22,7 @@ public static class ImportTemplate
 
 public static partial class ImportFileReader
 {
-    private const decimal MaxTemplateAmount = 999_999_999_999.99m;
+    private const decimal MaxAmount = 999_999_999_999.99m;
 
     /// <summary>
     /// The rows of the template of this application, or null when the table is something else. It is told apart by
@@ -62,7 +62,7 @@ public static partial class ImportFileReader
         var isTransfer = kind == ImportKind.Transfer;
 
         // A row with an error is only shown: its amount is then whatever fits.
-        var shown = Math.Min(decimal.Round(Math.Abs(amount ?? 0), 2), MaxTemplateAmount);
+        var shown = Math.Min(decimal.Round(Math.Abs(amount ?? 0), 2), MaxAmount);
         return new ParsedRow(
             line, kind ?? ImportKind.Expense, day, shown, null, null, name ?? (isTransfer ? ImportTemplate.Transfer : "Sin nombre"), Cut(cell(ImportTemplate.Note), 500),
             account, counterAccount, null, isTransfer ? string.Empty : Cut(cell(ImportTemplate.Category), 200) ?? string.Empty,
@@ -117,7 +117,7 @@ public static partial class ImportFileReader
     {
         null or 0 => "Importe vacío o en cero.",
         < 0 => "El importe va en positivo: el tipo ya dice si entra o sale.",
-        > MaxTemplateAmount => "El importe es demasiado grande.",
+        > MaxAmount => "El importe es demasiado grande.",
         { } value when Math.Abs(value - decimal.Round(value, 2)) > 0.000001m || decimal.Round(value, 2) == 0 => "El importe lleva como máximo dos decimales.",
         _ => null
     };

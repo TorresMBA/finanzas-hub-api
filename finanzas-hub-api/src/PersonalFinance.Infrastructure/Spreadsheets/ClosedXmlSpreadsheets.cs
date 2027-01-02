@@ -16,6 +16,15 @@ internal sealed class ClosedXmlSpreadsheets : ISpreadsheets
     private const int MaxReadRows = 20_000;
     private const int MaxReadColumns = 100;
 
+    /// <summary>
+    /// Opening a workbook takes some 300 bytes of memory per cell, and a cell may be 15 bytes that compress to nothing.
+    /// A cell with its value is four tags: this is half a million of them, and the template full is under a tenth.
+    /// </summary>
+    private const int MaxTags = 2_000_000;
+
+    /// <summary>One at a time: several large ones together could take all the memory of the API.</summary>
+    private static readonly Lock Reading = new();
+
     public byte[] Write(IReadOnlyList<SpreadsheetSheet> sheets)
     {
         using var workbook = new XLWorkbook();
@@ -166,29 +175,17 @@ internal sealed class ClosedXmlSpreadsheets : ISpreadsheets
             using var stream = new MemoryStream(content);
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))
             {
-                if (archive.Entries.Sum(entry => entry.Length) > MaxExpandedBytes)
+                if (!IsReasonable(archive))
                 {
                     return null;
                 }
             }
 
             stream.Position = 0;
-            using var workbook = new XLWorkbook(stream);
-            var worksheet = workbook.Worksheets.FirstOrDefault();
-            if (worksheet?.RangeUsed() is not { } used)
+            lock (Reading)
             {
-                return [];
+                return ReadFirstSheet(stream);
             }
-
-            var lastColumn = used.LastColumn().ColumnNumber();
-            if (used.RowCount() > MaxReadRows || lastColumn > MaxReadColumns)
-            {
-                return null;
-            }
-
-            return used.Rows()
-                .Select(row => (IReadOnlyList<string>)Enumerable.Range(1, lastColumn).Select(column => Text(row.WorksheetRow().Cell(column))).ToList())
-                .ToList();
         }
         catch (Exception exception) when (exception is InvalidDataException or FormatException or ArgumentException or InvalidOperationException
                                               or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException)
@@ -197,10 +194,55 @@ internal sealed class ClosedXmlSpreadsheets : ISpreadsheets
         }
     }
 
-    /// <summary>A cell as the bank table reader expects it: ISO dates and invariant numbers.</summary>
+    private static List<IReadOnlyList<string>>? ReadFirstSheet(MemoryStream stream)
+    {
+        using var workbook = new XLWorkbook(stream);
+        var worksheet = workbook.Worksheets.FirstOrDefault();
+        if (worksheet?.RangeUsed() is not { } used)
+        {
+            return [];
+        }
+
+        var lastColumn = used.LastColumn().ColumnNumber();
+        if (used.RowCount() > MaxReadRows || lastColumn > MaxReadColumns)
+        {
+            return null;
+        }
+
+        return used.Rows()
+            .Select(row => (IReadOnlyList<string>)Enumerable.Range(1, lastColumn).Select(column => Text(row.WorksheetRow().Cell(column))).ToList())
+            .ToList();
+    }
+
+    /// <summary>Whether what it expands to, counted and not as it claims, is something a person could have written.</summary>
+    private static bool IsReasonable(ZipArchive archive)
+    {
+        var (bytes, tags, buffer) = (0L, 0L, new byte[81_920]);
+        foreach (var entry in archive.Entries)
+        {
+            using var part = entry.Open();
+            int read;
+            while ((read = part.Read(buffer)) > 0)
+            {
+                bytes += read;
+                tags += buffer.AsSpan(0, read).Count((byte)'<');
+                if (bytes > MaxExpandedBytes || tags > MaxTags)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// A cell as the bank table reader expects it: ISO dates and invariant numbers. A formula is what Excel left
+    /// calculated: one is never calculated here, where a hostile one could bring the process down.
+    /// </summary>
     private static string Text(IXLCell cell)
     {
-        var value = cell.Value;
+        var value = cell.CachedValue;
         return value.Type switch
         {
             XLDataType.DateTime => value.GetDateTime().ToString(value.GetDateTime().TimeOfDay == TimeSpan.Zero ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),

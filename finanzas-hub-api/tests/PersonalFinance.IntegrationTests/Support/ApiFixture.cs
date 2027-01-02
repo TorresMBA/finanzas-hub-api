@@ -30,6 +30,9 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public FakeGoogleDrive Drive { get; } = new();
 
+    /// <summary>Done once, in the middle of making the next copy of Bluecoins.</summary>
+    public Func<Task>? WhileWriting { get; set; }
+
     public IServiceProvider Services => _factory.Services;
 
     /// <summary>Where the email dispatcher writes messages instead of sending them.</summary>
@@ -45,7 +48,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("RateLimiting__AuthPermitsPerMinute", "100000");
         Environment.SetEnvironmentVariable("Email__PickupDirectory", MailDirectory);
 
-        _factory = new ApiFactory(Workspaces, Drive);
+        _factory = new ApiFactory(this);
         await _factory.Services.MigrateDatabaseAsync();
     }
 
@@ -110,7 +113,7 @@ public sealed class ApiFixture : IAsyncLifetime
         return await action(scope.ServiceProvider);
     }
 
-    private sealed class ApiFactory(FakeWorkspaceAccess workspaces, FakeGoogleDrive drive) : WebApplicationFactory<Program>
+    private sealed class ApiFactory(ApiFixture fixture) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -135,8 +138,11 @@ public sealed class ApiFixture : IAsyncLifetime
 
                 // The real module keeps answering; a membership a test declared by hand wins over it.
                 var real = services.Last(descriptor => descriptor.ServiceType == typeof(IWorkspaceAccess));
-                services.AddScoped<IWorkspaceAccess>(provider => new FallbackWorkspaceAccess(workspaces, (IWorkspaceAccess)real.ImplementationFactory!(provider)));
-                services.AddHttpClient(nameof(IBluecoinsDrive)).ConfigurePrimaryHttpMessageHandler(() => drive).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+                services.AddScoped<IWorkspaceAccess>(provider => new FallbackWorkspaceAccess(fixture.Workspaces, (IWorkspaceAccess)real.ImplementationFactory!(provider)));
+                services.AddHttpClient(nameof(IBluecoinsDrive)).ConfigurePrimaryHttpMessageHandler(() => fixture.Drive).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+                var writer = services.Last(descriptor => descriptor.ServiceType == typeof(IBluecoinsWriter));
+                services.AddSingleton<IBluecoinsWriter>(provider =>
+                    new InterruptedBluecoinsWriter((IBluecoinsWriter)ActivatorUtilities.CreateInstance(provider, writer.ImplementationType!), fixture));
                 services.AddHandlersFromAssembly(typeof(ApiFixture).Assembly);
             });
         }

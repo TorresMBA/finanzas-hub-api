@@ -84,7 +84,8 @@ internal sealed class BluecoinsOutgoing(IIntegrationsDb db, ILedgerSync ledger, 
     public bool HasHappened(LedgerOutgoingMovement movement) => movement.Item.OccurredOn <= DateOnly.FromDateTime(Local(clock.UtcNow));
 
     /// <summary>After bringing a copy: what the phone has is done, and what it wrote over has to be sent again.</summary>
-    public async Task LookAsync(IReadOnlyList<BluecoinsChange> changes, BluecoinsBackup backup, CancellationToken cancellationToken)
+    /// <param name="hash">What Google says the copy adds up to. Null for one that does not come from there.</param>
+    public async Task LookAsync(IReadOnlyList<BluecoinsChange> changes, BluecoinsBackup backup, string? hash, CancellationToken cancellationToken)
     {
         var awaiting = changes.Where(change => change.Link is { IsAwaiting: true }).ToList();
         if (awaiting.Count == 0)
@@ -93,9 +94,9 @@ internal sealed class BluecoinsOutgoing(IIntegrationsDb db, ILedgerSync ledger, 
         }
 
         var connection = await db.BluecoinsConnections.SingleOrDefaultAsync(cancellationToken);
-        if (connection?.Wrote(backup.LastChange) == true)
+        if (connection?.Wrote(backup.LastChange) == true || connection?.HasTaken(hash) == true)
         {
-            // It is the copy written from here: it says nothing of the phone.
+            // It is the copy written from here, or the one of the last look: it says nothing new of the phone.
             return;
         }
 

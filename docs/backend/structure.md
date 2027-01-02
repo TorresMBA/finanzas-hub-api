@@ -83,7 +83,7 @@ finanzas-hub-api/
         Scheduling/                SchedulingController
         Goals/                     GoalsController
         SharedExpenses/            SharedGroupsController
-        Integrations/              ImportsController
+        Integrations/              ImportsController, BluecoinsController
         Investments/               InvestmentsController
         Reporting/                 DashboardController, ReportsController
       Http/                        correlación, contexto de actor, WorkspaceScopeFilter, Result a ProblemDetails,
@@ -94,8 +94,9 @@ finanzas-hub-api/
       Jobs/
         PeriodicJob.cs             base de un job periódico
         Platform/                  HeartbeatJob, PurgeExpiredIdempotencyKeysJob, SendEmailsJob
-        Notifications/             SendWhatsAppJob
+        Notifications/             SendWhatsAppJob, PurgeNotificationHistoryJob
         Scheduling/                RunDueOccurrencesJob
+        Integrations/              SyncBluecoinsJob
   tests/
     PersonalFinance.UnitTests/           dominio y funciones puras, carpeta por módulo
     PersonalFinance.IntegrationTests/    API real sobre PostgreSQL real

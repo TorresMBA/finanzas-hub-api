@@ -270,8 +270,16 @@ internal sealed class PackBluecoinsCopyHandler(
 
         // From here on they are of Bluecoins, where they are corrected: changing them here would leave the two places apart.
         db.BluecoinsLinks.AddRange(made);
-        await ledger.ApplyAsync(new LedgerSyncBatch([], [], [], made.ConvertAll(link => new LedgerSyncAdoption(link.OperationId, link.Id)), string.Empty), cancellationToken);
-        if (!connection.Wrote(backup.LastChange))
+        var sent = movements.ToDictionary(movement => movement.OperationId, movement => movement.Item);
+        var adopted = await ledger.ApplyAsync(
+            new LedgerSyncBatch([], [], [], made.ConvertAll(link => new LedgerSyncAdoption(link.OperationId, link.Id, sent[link.OperationId])), string.Empty), cancellationToken);
+        if (adopted.RefusedAdoptions.Count > 0)
+        {
+            // One was edited or voided while the copy was being made: this copy says what it was. The next try says what it is.
+            return IBluecoinsDrive.Changed;
+        }
+
+        if (!connection.Wrote(backup.LastChange) && !links.Exists(link => link.IsAwaiting && backup.RowIds.Contains(link.ExternalId)))
         {
             await KeepAsync(sync, draft, cancellationToken);
         }
@@ -296,8 +304,14 @@ internal sealed class PackBluecoinsCopyHandler(
             .OfType<BluecoinsLink>().ToList();
     }
 
+    /// <summary>Keeps a copy the phone made, once however many times writing on it is tried.</summary>
     private async Task KeepAsync(BluecoinsSync sync, BluecoinsDraft draft, CancellationToken cancellationToken)
     {
+        if (await db.BluecoinsOriginals.AnyAsync(original => original.CopiedAt == draft.Target.Copy.ModifiedAt, cancellationToken))
+        {
+            return;
+        }
+
         var old = await db.BluecoinsOriginals.OrderByDescending(original => original.SavedAt).Skip(BluecoinsOriginal.Kept - 1).Select(original => original.Id).ToListAsync(cancellationToken);
         await db.BluecoinsOriginals.Where(original => old.Contains(original.Id)).ExecuteDeleteAsync(cancellationToken);
         db.BluecoinsOriginals.Add(BluecoinsOriginal.Keep(sync.WorkspaceId, sync.OwnerUserId, draft.Target.Copy.ModifiedAt, draft.Content, clock.UtcNow));

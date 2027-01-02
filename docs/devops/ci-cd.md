@@ -31,7 +31,7 @@ flowchart LR
 | Quality gate | Espera el veredicto de SonarQube (10 min) | Aborta el pipeline |
 | Seguridad | `mercury-ci semgrep` (SAST, archiva `semgrep.json`), `mercury-ci trivy-fs` (dependencias vulnerables) y `gitleaks` sobre los archivos con `.gitleaks.toml` (secretos en el código; el binario del agente o la imagen `zricethezav/gitleaks:v8.21.2`) | Aborta |
 | Imágenes | `dotnet publish` de API y Worker sin recompilar, `mercury-ci package dotnet` con la `Dockerfile` del repo, `mercury-ci trivy-image` | Aborta |
-| Deploy dev | Comprueba los `.env` del ambiente, descarga la imagen, aplica migraciones en un contenedor de un solo uso y despliega API y Worker (256 MB) | Si la migración falla, no se despliega nada |
+| Deploy dev | Comprueba los `.env` del ambiente, descarga la imagen, aplica migraciones en un contenedor de un solo uso y despliega API y Worker (456 MB) | Si la migración falla, no se despliega nada |
 | Aprobar prod | `input` manual; sin agente, así que no ocupa recursos mientras espera | Caduca al día |
 | Deploy prod | Lo mismo que dev con las **mismas imágenes** | Si la migración falla, no se despliega nada |
 
@@ -45,7 +45,7 @@ Las copias de la base no son cosa del pipeline: las hace el servidor ([operation
 |---|---|
 | Build, lint y tests | `npm ci`, `npm run lint`, `npm test -- --watch=false` (Vitest + jsdom, sin navegador), `npm run build` |
 | SonarQube | `mercury-ci sonar`, excluyendo `node_modules`, `dist`, `.angular`, `e2e`, `test-results` y el `schema.ts` generado, con dos reglas de HTML ignoradas ([excepciones](#quality-gate-y-excepciones-de-sonarqube)) |
-| Análisis | Quality gate, Semgrep, Trivy y gitleaks en paralelo |
+| Análisis | Quality gate, Semgrep y Trivy en paralelo |
 | Imagen | `mercury-ci package spa dist/finanzas-hub-web/browser` con la `Dockerfile` del repo, y Trivy sobre la imagen |
 | Deploy dev / Aprobar prod / Deploy prod | `mercury-ci deploy finanzas-hub-web <env>` con 128 MB |
 
@@ -78,7 +78,7 @@ Un caso puntual que no merezca una regla se marca en SonarQube como *Accepted* o
 
 ## Antes de subir
 
-El CI comprueba menos que tu máquina. Antes de un push a `main`:
+El CI no corre los tests E2E ni construye otra rama que `main`. Antes de un push a `main`:
 
 ```powershell
 # finanzas-hub-api

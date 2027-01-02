@@ -67,6 +67,7 @@ internal sealed class SqliteBluecoinsWriter : IBluecoinsWriter
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
         connection.Open();
+        SqliteBluecoinsBackups.Restrain(connection);
         Execute(connection, "PRAGMA trusted_schema = OFF; PRAGMA cell_size_check = ON; PRAGMA foreign_keys = OFF;");
 
         // Something that runs on its own when a row is added would change more than what was asked.

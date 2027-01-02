@@ -24,7 +24,7 @@
 | B. Saldo almacenado + ledger + reconciliación | Columna `balance` actualizada en cada asiento | Descartada: puede divergir y exige maquinaria de reconciliación |
 | C. Snapshots o proyecciones | Punto de control periódico más asientos posteriores | Reservada para cuando una medición lo pida |
 
-Con ~10 usuarios y del orden de 10⁵ asientos, la suma sobre el índice `(account_id, occurred_on) INCLUDE (signed_amount) WHERE is_effective` es de milisegundos. El saldo inicial es un asiento `OpeningBalance` y corregir un saldo es un asiento `Adjustment` por la diferencia.
+Con ~10 usuarios y del orden de 10⁵ asientos, la suma sobre el índice `(account_id, occurred_on) INCLUDE (signed_amount, owner_user_id, workspace_id) WHERE is_effective` es de milisegundos. La consulta nombra las cuentas de la persona: sin eso se leerían los asientos de todos para descartarlos después. El saldo inicial es un asiento `OpeningBalance` y corregir un saldo es un asiento `Adjustment` por la diferencia.
 
 ### K.3 Estructura
 

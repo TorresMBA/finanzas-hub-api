@@ -127,8 +127,13 @@ public class ImportFileReaderTests
 
         Assert.Equal(ImportFormat.Csv, parsed.Format);
         Assert.Equal(
-            [(ImportKind.Expense, 25m, (DateOnly?)new DateOnly(2026, 10, 5), null), (ImportKind.Income, 1500m, new DateOnly(2026, 10, 13), null), (ImportKind.Expense, 0m, new DateOnly(2026, 10, 14), "Monto vacío o en cero.")],
+            [(ImportKind.Expense, 25m, (DateOnly?)new DateOnly(2026, 10, 5), null), (ImportKind.Income, 1500m, new DateOnly(2026, 10, 13), null), (ImportKind.Expense, 0m, new DateOnly(2026, 10, 14), "Monto vacío, en cero o demasiado grande.")],
             parsed.Rows.Select(row => (row.Kind, row.Amount, row.OccurredOn, row.Error)));
+
+        // Three decimals may be thousands, and more are no amount: neither is rounded to something else.
+        var doubtful = ImportFileReader.Read("Fecha;Descripción;Monto\n05/10/2026;Alquiler;-1.234\n05/10/2026;Otro;-10.5551\n05/10/2026;De Excel;-0.30000000000000004").Value.Rows;
+        Assert.Equal([false, false, true], doubtful.Select(row => row.Error is null));
+        Assert.Equal(0.30m, doubtful[2].Amount);
 
         // One date that only reads month first turns the whole file to month first.
         var american = ImportFileReader.Read("Date,Description,Amount\n10/05/2026,Coffee,-4.50\n10/13/2026,Refund,4.50\n").Value;

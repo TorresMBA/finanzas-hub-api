@@ -4,6 +4,32 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.6.1] - 2027-01-01
+
+API, Worker y web. Sale de una auditoría de integridad, seguridad, confiabilidad, escalabilidad y documentación. Trae la migración `IndiceDeSaldosConDuenio`, que rehace un índice de los asientos sin tocar datos. No pide configuración nueva.
+
+### Seguridad
+
+- Un Excel preparado a propósito ya no puede tumbar la API: las fórmulas no se calculan, se lee el valor que dejó Excel, y un archivo con demasiadas celdas se rechaza antes de abrirlo.
+- Una copia de Bluecoins preparada a propósito ya no puede ocupar el servidor: cada valor tiene un máximo de 100 KB y leerla, de 20 segundos.
+
+### Corregido
+
+- **Bluecoins.** Editar o anular un movimiento, o deshacer una importación, justo mientras se preparaba el envío dejaba la web y el celular distintos para siempre. Ahora se reintenta a los dos minutos con lo último.
+- **Bluecoins.** Después de un envío fallido, «Sincronizar ahora» daba por recibido un envío anterior que el celular aún no tenía. Y los reintentos ya no desplazan las copias originales del celular.
+- **Importar.** Dos cuentas o categorías que solo se distinguen por una tilde ya no se confunden. Un monto de banco con tres decimales («1.234») queda como línea inválida en lugar de entrar como 1.23. Un monto o una categoría que no cabe también, en lugar de un error.
+- **Presupuestos y Transacciones.** Un reembolso cuenta en el detalle del presupuesto, en su gráfico diario y en el neto del día, igual que ya contaba en lo gastado.
+- Una transferencia a la que se le quitó la comisión vuelve a poder enviarse a Bluecoins.
+- Un servidor de correo que no responde ya no detiene los demás correos.
+- Siete errores que salían con un mensaje genérico ahora dicen qué pasó.
+
+### Cambiado
+
+- Los saldos leen solo los asientos de la persona, no los de todos. El Worker hace una consulta para saber a quién le toca Bluecoins, en lugar de varias por persona.
+- Una tarea del Worker que falla espera un minuto antes de repetirse.
+- El contenedor del Worker sube su límite de memoria de 256 MB a 456 MB (`APP_MEM_LIMIT=456m` en el pipeline de Mercury).
+- La documentación de eventos, tiempo real, importación, despliegue y puesta en marcha describe lo que hay hoy.
+
 ## [1.6.0] - 2027-01-01
 
 API, Worker y web. Trae las migraciones `ImportTemplate`, `ImportSendsToBluecoins` e `ImportUndo`, que solo admiten un formato y un estado más y añaden dos columnas en `import_sessions`. La API y el Worker se despliegan antes que la web. No pide configuración nueva.

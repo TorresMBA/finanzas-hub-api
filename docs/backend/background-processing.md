@@ -15,15 +15,14 @@ Todo lo que corre sin una petición es un job del Worker, en `PersonalFinance.Wo
 | Ocurrencias vencidas y recordatorios | Scheduling | Cada 15 min | `(rule_id, scheduled_date)`; clave de deduplicación del aviso |
 | Vencimiento de tarjeta | Ledger, invocado por el ciclo de Scheduling | Cada 15 min | Clave de deduplicación |
 | Aportes automáticos a metas | Goals, vía `IScheduledActionHandler` | Con el ciclo de Scheduling | `(rule_id, scheduled_date)` |
-| Análisis de archivo importado | Integrations | Cada pocos segundos, sobre las sesiones en estado `Uploaded` | Estado de la sesión |
-| Sincronización de Bluecoins (`SyncBluecoinsJob`) | Integrations | Cada minuto mira a quién le toca; cada persona, cada 30 min o al pedirlo. Si lo encendió, después envía lo registrado aquí | Huella de la copia y enlace por movimiento, con su ID guardado antes de subir |
+| Sincronización de Bluecoins (`SyncBluecoinsJob`) | Integrations | Cada 10 s mira a quién le toca; cada persona, cada 30 min o al pedirlo. Si lo encendió, después envía lo registrado aquí | Huella de la copia y enlace por movimiento, con su ID guardado antes de subir |
 | Interés de cuotas (Fase 14) | Ledger | Diario | `(plan_id, number)` |
 | Tipos de cambio y precios (futuro) | Ledger, Investments | Diario | `(base, quote, as_of, source)` |
 | Invitaciones caducadas y notificaciones antiguas | Workspaces, Notifications | Diario | Natural |
 
-La evaluación de umbrales de presupuesto no es un job: es una reacción a `OperationPosted` dentro de la transacción del gasto (ver [module-communication.md](module-communication.md)).
+La evaluación de umbrales de presupuesto no es un job: es una reacción a `LedgerOperationChanged` dentro de la transacción del gasto (ver [module-communication.md](module-communication.md)).
 
-Hoy existen los tres primeros, el ciclo de Scheduling, el envío de WhatsApp (`SendWhatsAppJob`), la sincronización de Bluecoins y la purga diaria de Notifications (`PurgeNotificationHistoryJob`: avisos de más de 90 días, mensajes de WhatsApp ya enviados de más de 90 días y ids de eventos del webhook de más de 30; nunca un mensaje pendiente). Las invitaciones caducadas no se purgan todavía. El correo de los avisos va por la cola de correos de la plataforma. Sin servidor SMTP configurado, el de correos escribe cada mensaje como un archivo `.eml` en una carpeta, que es lo que se usa en local y en los tests E2E.
+Hoy existen los tres primeros, el ciclo de Scheduling, el envío de WhatsApp (`SendWhatsAppJob`), la sincronización de Bluecoins y la purga diaria de Notifications (`PurgeNotificationHistoryJob`: avisos de más de 90 días, mensajes de WhatsApp ya enviados de más de 90 días y ids de eventos del webhook de más de 30; nunca un mensaje pendiente). Las invitaciones caducadas no se purgan todavía. Un archivo importado no pasa por el Worker: la API lo lee en la misma petición. El correo de los avisos va por la cola de correos de la plataforma. Sin servidor SMTP configurado, el de correos escribe cada mensaje como un archivo `.eml` en una carpeta, que es lo que se usa en local y en los tests E2E.
 
 ### R.2 Cómo es un job
 
@@ -42,7 +41,8 @@ internal sealed class PurgeExpiredIdempotencyKeysJob(IServiceScopeFactory scopeF
 ```
 
 - `PeriodicJob` ejecuta una vez al arrancar y luego cada `Interval`, con un scope de DI nuevo por ejecución.
-- Una ejecución que falla se registra y se reintenta al minuto. Nunca tumba el proceso.
+- Una ejecución que falla se registra y se reintenta al minuto, sea cual sea su intervalo. Nunca tumba el proceso.
+- Un correo que el servidor no acepta en 30 segundos cuenta como fallido y se reintenta después; los demás no lo esperan.
 - Un job no contiene reglas de negocio ni toca persistencia: llama a un caso de uso de su módulo. Lo comprueba un test de arquitectura.
 - Un job que actúa por un usuario (registrar la ocurrencia de una regla) fija el actor con `IActorContextInitializer` antes de llamar al handler, de modo que el filtro por dueño y la auditoría funcionan igual que en una petición.
 - Se registra en `PersonalFinance.Worker/Program.cs` con `AddHostedService`.
@@ -58,7 +58,7 @@ internal sealed class PurgeExpiredIdempotencyKeysJob(IServiceScopeFactory scopeF
 | Azure Functions | Innecesario. Añadiría un segundo modelo de despliegue |
 | Service Bus | Solo para escalar o al separar un servicio |
 
-**Topología.** Dos procesos: la API atiende HTTP y el Worker ejecuta los jobs. Los dos llaman a `AddInfrastructure`, así que ejecutan la misma aplicación. En local el Worker solo hace falta cuando se trabaja en un job.
+**Topología.** Dos procesos: la API atiende HTTP y el Worker ejecuta los jobs. Los dos llaman a `AddInfrastructure`, así que ejecutan la misma aplicación. En local el Worker hace falta para los correos, los programados, Bluecoins y los tests E2E.
 
 Un job que toma trabajo de una tabla lo reclama con `FOR UPDATE SKIP LOCKED` y cada efecto tiene una clave natural única, de modo que dos instancias del Worker no duplicarían nada.
 
