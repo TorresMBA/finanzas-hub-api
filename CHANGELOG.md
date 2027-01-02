@@ -4,6 +4,8 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.6.1] - 2027-01-01
+
 API, Worker y web. Sale de una auditoría de integridad, seguridad, confiabilidad, escalabilidad y documentación. Trae la migración `IndiceDeSaldosConDuenio`, que rehace un índice de los asientos sin tocar datos. No pide configuración nueva.
 
 ### Seguridad

@@ -112,7 +112,7 @@ Fases 3 y 4 hechas el 1-ene-2027, en la 1.4.0 (desplegable con la API 1.4.1): la
 
 La persona la probó en local con su Drive. Cómo se pone la clave en el servidor: [bluecoins-drive.md](../devops/bluecoins-drive.md).
 
-**Auditoría general**, hecha el 1-ene-2027 sobre la 1.6.0: integridad, seguridad, confiabilidad, escalabilidad y documentación. Lo corregido está en [CHANGELOG.md](../../CHANGELOG.md), sin publicar. Pendiente: la memoria del Worker (256 MB no alcanzan para una primera sincronización de unos 12 000 movimientos; con 10 000 sí), y actualizar Vite y `@angular/build`, que solo afectan al desarrollo.
+**Auditoría general**, hecha el 1-ene-2027 sobre la 1.6.0: integridad, seguridad, confiabilidad, escalabilidad y documentación. Lo corregido está en [CHANGELOG.md](../../CHANGELOG.md), en la 1.6.1. Pendiente: la memoria del Worker (256 MB no alcanzan para una primera sincronización de unos 12 000 movimientos; con 10 000 sí), y actualizar Vite y `@angular/build`, que solo afectan al desarrollo.
 
 **Enviar a Bluecoins** ([ADR-026](../adr/ADR-026-escribir-en-bluecoins.md)), hecho el 1-ene-2027, en la 1.5.0: lo registrado en la web llega a la app. El formato y el comportamiento se comprobaron antes con un segundo celular. El mismo día se probó en local con la app y el Drive reales: llegaron gastos y transferencias, y una edición hecha en el celular volvió a la web sin duplicar nada. Pendiente: probar con la app un ingreso, y un gasto sin conexión en el celular mientras la web envía otro; enviar cuentas en otra moneda.
 
