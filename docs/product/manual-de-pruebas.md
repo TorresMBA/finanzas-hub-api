@@ -79,7 +79,7 @@ Necesita la cuenta de servicio ya configurada en el servidor ([bluecoins-drive.m
 | 3.11 | Apaga el interruptor y registra otro gasto en el celular | No llega. Lo anterior se queda |
 | 3.12 | Con B, pega el enlace de la carpeta de A | No puede pasar de la comprobación: el código de B no está dentro |
 
-### Enviar también a Bluecoins (sin publicar)
+### Enviar también a Bluecoins (1.5.0)
 
 La primera vez, con el segundo celular y datos inventados.
 

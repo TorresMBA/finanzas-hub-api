@@ -112,7 +112,7 @@ Fases 3 y 4 hechas el 1-ene-2027, en la 1.4.0 (desplegable con la API 1.4.1): la
 
 La persona la probó en local con su Drive. Pendiente: poner la clave en el servidor ([bluecoins-drive.md](../devops/bluecoins-drive.md)).
 
-**Enviar a Bluecoins** ([ADR-026](../adr/ADR-026-escribir-en-bluecoins.md)), construido el 1-ene-2027 y sin publicar: lo registrado en la web llega a la app. El formato y el comportamiento se comprobaron antes con un segundo celular. El mismo día se probó en local con la app y el Drive reales: llegaron gastos y transferencias, y una edición hecha en el celular volvió a la web sin duplicar nada. Pendiente: probar con la app un ingreso, y un gasto sin conexión en el celular mientras la web envía otro; enviar cuentas en otra moneda.
+**Enviar a Bluecoins** ([ADR-026](../adr/ADR-026-escribir-en-bluecoins.md)), hecho el 1-ene-2027, en la 1.5.0: lo registrado en la web llega a la app. El formato y el comportamiento se comprobaron antes con un segundo celular. El mismo día se probó en local con la app y el Drive reales: llegaron gastos y transferencias, y una edición hecha en el celular volvió a la web sin duplicar nada. Pendiente: probar con la app un ingreso, y un gasto sin conexión en el celular mientras la web envía otro; enviar cuentas en otra moneda.
 
 Qué probar a mano de todo lo de estos días: [manual-de-pruebas.md](../product/manual-de-pruebas.md).
 

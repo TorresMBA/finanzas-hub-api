@@ -4,6 +4,8 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+## [1.5.0] - 2027-01-01
+
 API, Worker y web. Trae la migración `AddBluecoinsWriting`, que solo añade columnas y una tabla. La API y el Worker se despliegan antes que la web. No pide configuración nueva.
 
 ### Añadido
