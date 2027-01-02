@@ -103,7 +103,7 @@ La primera vez, con el segundo celular y datos inventados.
 | 3.23 | Pega en **Cuenta** un nombre que no existe y sube el archivo | Esa fila sale en «No se pudieron leer», con el motivo y su número de fila. Las demás se pueden importar |
 | 3.24 | Deja una fila sin categoría | Toma la de tus reglas, o la eliges en la lista de movimientos |
 | 3.25 | Archiva una cuenta y descarga la plantilla otra vez | Ya no está en la lista |
-| 3.26 ★ | Con «Enviar también a Bluecoins» encendido arriba, sube una plantilla con un gasto en una cuenta que esté en Bluecoins y otro en una que no | Al revisar sale la opción, apagada. Dice cuántos aparecerán en tu celular y qué línea no se envía, con el motivo |
+| 3.26 ★ | Con «Enviar también a Bluecoins» encendido arriba, sube una plantilla con un gasto en una cuenta que esté en Bluecoins y otro en una que no | Al revisar sale arriba «Enviar esta importación también a Bluecoins», apagada. Dice cuántos aparecerán en tu celular y qué línea no se envía, con el motivo |
 | 3.27 ★ | Importa sin encender la opción | No llega nada al celular ni sale en «Ver lo que va a tu celular» |
 | 3.28 ★ | Sube otra plantilla, enciende la opción e importa. Abre Bluecoins unos minutos después | Aparecen una sola vez y los saldos cuadran |
 | 3.29 | Sube un extracto de banco | No ofrece enviarlo |

@@ -124,7 +124,7 @@ Cada persona lo activa en `/integrations`; está apagado por defecto. Cómo se c
 | `POST /sync` | Deja pedida la sincronización y responde 202; la hace el Worker. La primera vez es también la confirmación para seguir solo |
 
 - **La carpeta es de quien la conecta.** Conocer su enlace no basta: hay que crear dentro una carpeta con un código que solo ve esa persona, y un lector no puede.
-- `SyncBluecoinsJob` mira cada minuto a quién le toca: cada 30 minutos, o enseguida si lo pidió. Actúa como cada persona, sin saltarse el filtro de dueño, y el fallo de una no detiene a las demás. Solo llama a Google por quien lo tiene encendido y confirmado.
+- `SyncBluecoinsJob` mira cada 10 segundos a quién le toca: cada 30 minutos, o enseguida si lo pidió. Actúa como cada persona, sin saltarse el filtro de dueño, y el fallo de una no detiene a las demás. Solo llama a Google por quien lo tiene encendido y confirmado.
 - Una copia igual a la anterior (mismo `md5Checksum`) no se descarga. Si Google falla, se reintenta a los 5 minutos y lo pedido sigue pedido.
 - Avisos con la categoría `Sync`, una vez por copia: pide confirmación, no se puede abrir la carpeta, copia ilegible o 48 horas sin una nueva.
 - La tabla es `bluecoins_connections`, una por persona y libro. `GoogleBluecoinsDrive` habla con Google sin su SDK, con permiso de solo lectura salvo para lo siguiente.

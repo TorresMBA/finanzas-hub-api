@@ -15,6 +15,11 @@ API, Worker y web. Trae las migraciones `ImportTemplate`, `ImportSendsToBluecoin
 ### Cambiado
 
 - Si hay más movimientos de los que caben en un envío a Bluecoins (50), el resto sale unos tres minutos después, sin esperar a la siguiente revisión.
+- «Sincronizar ahora» empieza en unos 10 segundos; antes podía esperar hasta un minuto.
+
+### Corregido
+
+- La pantalla de Integraciones ya no parpadea mientras sincroniza: las listas se quedan a la vista hasta que llega lo nuevo.
 
 ## [1.5.0] - 2027-01-01
 
