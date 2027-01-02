@@ -93,7 +93,7 @@ La primera vez, con el segundo celular y datos inventados.
 | 3.18 | Descarga una de las copias guardadas | Es un `.fydb` |
 | 3.19 | Apágalo y registra otro gasto en la web | No llega al celular |
 
-### Plantilla de Excel (sin publicar)
+### Plantilla de Excel (1.6.0)
 
 | # | Qué hacer | Qué debe pasar |
 |---|---|---|
