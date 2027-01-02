@@ -53,7 +53,7 @@ Guarda esto como `ejemplo.csv` (UTF-8). Imita la exportación en español, con d
 
 | # | Qué hacer | Qué debe pasar |
 |---|---|---|
-| 3.1 ★ | **Integraciones → Importar un archivo**. Elige `ejemplo.csv`, deja «Ninguna (archivo de Bluecoins)» y pulsa **Leer archivo** | Lo reconoce como Bluecoins. Pide cuenta para `Prueba Banco`, `Prueba Efectivo` y `Prueba Ahorro` |
+| 3.1 ★ | **Integraciones → Importar un archivo**. Elige `ejemplo.csv`, deja «Ninguna (plantilla o Bluecoins)» y pulsa **Leer archivo** | Lo reconoce como Bluecoins. Pide cuenta para `Prueba Banco`, `Prueba Efectivo` y `Prueba Ahorro` |
 | 3.2 ★ | En cada una, elige **Crear** | 7 listos y 1 que no se pudo leer: «Transferencia sin su otra mitad en el archivo.» Es lo correcto: su otra cuenta no está en el archivo |
 | 3.3 ★ | Pulsa **Importar 7 movimientos** y abre **Cuentas** | `Prueba Banco` S/ 4376, `Prueba Efectivo` S/ 250 y `Prueba Ahorro` US$ 110 |
 | 3.4 | Busca `Suscripción` en Transacciones | Son S/ 34, y la nota dice «USD 8.50. anual» |
@@ -92,6 +92,24 @@ La primera vez, con el segundo celular y datos inventados.
 | 3.17 ★ | Pon el celular sin conexión y registra un gasto en él. Registra otro en la web y envíalo. Vuelve a conectar el celular | No se pierde ninguno. El de la web puede tardar otra revisión en llegar |
 | 3.18 | Descarga una de las copias guardadas | Es un `.fydb` |
 | 3.19 | Apágalo y registra otro gasto en la web | No llega al celular |
+
+### Plantilla de Excel (1.6.0)
+
+| # | Qué hacer | Qué debe pasar |
+|---|---|---|
+| 3.20 ★ | **Integraciones → Descargar plantilla**. Ábrela en Excel y, en una fila, elige **Tipo** y luego **Categoría** y **Cuenta** | Salen tus cuentas y categorías. Con «Gasto» solo las de gasto, con «Ingreso» solo las de ingreso |
+| 3.21 ★ | Escribe un gasto, un ingreso y una transferencia entre `Prueba 1` y `Prueba 2`. Guarda y súbela, sin elegir cuenta | La reconoce como «Plantilla» con 3 listos. Al importar, los saldos cuadran |
+| 3.22 ★ | En el mismo Excel añade una fila y súbelo otra vez | 3 ya registrados y 1 listo |
+| 3.23 | Pega en **Cuenta** un nombre que no existe y sube el archivo | Esa fila sale en «No se pudieron leer», con el motivo y su número de fila. Las demás se pueden importar |
+| 3.24 | Deja una fila sin categoría | Toma la de tus reglas, o la eliges en la lista de movimientos |
+| 3.25 | Archiva una cuenta y descarga la plantilla otra vez | Ya no está en la lista |
+| 3.26 ★ | Con «Enviar también a Bluecoins» encendido arriba, sube una plantilla con un gasto en una cuenta que esté en Bluecoins y otro en una que no | Al revisar sale arriba «Enviar esta importación también a Bluecoins», encendida. Dice cuántos aparecerán en tu celular y qué línea no se envía, con el motivo |
+| 3.27 ★ | Apaga la opción e importa | No llega nada al celular ni sale en «Ver lo que va a tu celular» |
+| 3.28 ★ | Sube otra plantilla, deja la opción encendida e importa. Abre Bluecoins unos minutos después | Aparecen una sola vez y los saldos cuadran |
+| 3.29 | Sube un extracto de banco | No ofrece enviarlo |
+| 3.30 ★ | Abre en el historial una importación que no se haya enviado a Bluecoins y pulsa «Deshacer importación» | Pregunta antes. Al aceptar, sus movimientos quedan anulados, los saldos vuelven a como estaban y la importación sale «Deshecha» |
+| 3.31 | Vuelve a subir el mismo archivo | Entra todo como nuevo, sin duplicados |
+| 3.32 ★ | Abre la importación que enviaste a Bluecoins en la 3.28 | No deja deshacerla y dice por qué |
 
 ## 4. Gastos compartidos y «Tu círculo» (1.2.0)
 

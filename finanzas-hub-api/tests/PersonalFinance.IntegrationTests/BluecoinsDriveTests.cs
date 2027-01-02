@@ -356,6 +356,74 @@ public class BluecoinsDriveTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task What_comes_in_the_template_goes_to_the_phone_only_when_asked_and_in_as_many_copies_as_it_takes()
+    {
+        var (person, folder, bank, _) = await StartWritingAsync();
+        const string Header = "Fecha,Tipo,Nombre,Importe,Categoría,Cuenta,Cuenta destino,Nota,Etiquetas\n";
+        var imports = $"/api/v1/workspaces/{person.PersonalWorkspaceId}/imports";
+
+        async Task<JsonElement> UploadAsync(string content, string more = "") => await ReadAsync(await person.Client.PostAsync(
+            $"{imports}?fileName=plantilla.csv{more}", new StringContent(content, System.Text.Encoding.UTF8, "text/csv")));
+
+        Task<HttpResponseMessage> CommitAsync(JsonElement detail, bool send)
+        {
+            return PostAsync(detail, $"commit?sendToBluecoins={send}");
+        }
+
+        Task<HttpResponseMessage> PostAsync(JsonElement detail, string action)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"{imports}/{detail.GetProperty("import").Id()}/{action}");
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            return person.Client.SendAsync(request);
+        }
+
+        // Not asked for, it stays here. What comes from a bank cannot even be asked for.
+        await ReadAsync(await CommitAsync(await UploadAsync($"{Header}{Today},Gasto,Solo aquí,1,Supermercado,BCP,,,"), send: false));
+        var statement = await UploadAsync($"Fecha;Descripción;Monto\n{Today};Del banco;-2,00", $"&accountId={bank}");
+        Assert.Equal(JsonValueKind.Null, statement.GetProperty("bluecoins").ValueKind);
+        Assert.Equal("imports.sending_template_only", await Accounts.CodeOfAsync(await CommitAsync(statement, send: true)));
+        Assert.Empty(await OutgoingAsync(person));
+        Assert.Null(await WriteAsync(person));
+
+        // Before confirming it says how many go, how many wait for their day and which ones do not, and why.
+        var many = string.Concat(Enumerable.Range(1, 51).Select(number => $"{Today},Gasto,Compra {number},{number + 100},Supermercado,BCP,,,\n"));
+        var later = DateOnly.Parse(Today, System.Globalization.CultureInfo.InvariantCulture).AddDays(5);
+        var detail = await UploadAsync($"{Header}{many}{Today},Gasto,Bus,3,Transporte,BCP,,,\n{later:yyyy-MM-dd},Gasto,Futuro,4,Supermercado,BCP,,,");
+        var sending = detail.GetProperty("bluecoins");
+        var kept = sending.GetProperty("kept").EnumerateArray().Single();
+        Assert.Equal((51, 1), (sending.GetProperty("sent").GetInt32(), sending.GetProperty("later").GetInt32()));
+        Assert.Equal(("needsCategory", 1, 53), (kept.GetProperty("reason").GetString(), kept.GetProperty("count").GetInt32(), kept.GetProperty("lines")[0].GetInt32()));
+        Assert.True((await ReadAsync(await CommitAsync(detail, send: true))).GetProperty("import").GetProperty("sendsToBluecoins").GetBoolean());
+
+        // It is looked at now and not when it was due. A copy takes fifty: the rest goes minutes later, without waiting for the next round.
+        Assert.Equal(BluecoinsCheck.Unchanged, await TickAsync(person));
+        Assert.Equal(BluecoinsWrite.Written, await WriteAsync(person));
+        Assert.Equal(["51"], BluecoinsCopy.Query(api.Drive.Files(folder).Copy, "SELECT COUNT(*) FROM TRANSACTIONSTABLE"));
+        var next = await api.ExecuteAsync(services => services.GetRequiredService<AppDbContext>().BluecoinsConnections.IgnoreQueryFilters()
+            .Where(connection => connection.OwnerUserId == person.UserId).Select(connection => connection.NextCheckAt).SingleAsync());
+        Assert.InRange(next!.Value, DateTimeOffset.UtcNow.AddMinutes(1), DateTimeOffset.UtcNow.AddMinutes(4));
+
+        api.Drive.Age(folder);
+        Assert.Equal(BluecoinsCheck.Unchanged, await TickAsync(person, later: true));
+        Assert.Equal(BluecoinsWrite.Written, await WriteAsync(person));
+        Assert.Equal(["52"], BluecoinsCopy.Query(api.Drive.Files(folder).Copy, "SELECT COUNT(*) FROM TRANSACTIONSTABLE"));
+        Assert.Null(await WriteAsync(person));
+        Assert.DoesNotContain(await OutgoingAsync(person), line => line.StartsWith("Solo aquí", StringComparison.Ordinal));
+
+        // What is there is corrected there: an import that went is not undone here.
+        var sent = await person.Client.GetFromJsonAsync<JsonElement>($"{imports}/{detail.GetProperty("import").Id()}");
+        Assert.Equal("inBluecoins", sent.GetProperty("undo").GetProperty("block").GetString());
+        Assert.Equal("imports.undo_in_bluecoins", await Accounts.CodeOfAsync(await PostAsync(detail, "undo")));
+        Assert.Equal("committed", (await person.Client.GetFromJsonAsync<JsonElement>($"{imports}/{detail.GetProperty("import").Id()}")).GetProperty("import").GetProperty("status").GetString());
+
+        // With sending off it is neither offered nor taken.
+        await ReadAsync(await TurnWritingAsync(person, false));
+        var off = await UploadAsync($"{Header}{Today},Gasto,Otro,9,Supermercado,BCP,,,");
+        Assert.Equal(JsonValueKind.Null, off.GetProperty("bluecoins").ValueKind);
+        Assert.Equal("imports.sending_off", await Accounts.CodeOfAsync(await CommitAsync(off, send: true)));
+    }
+
+    [Fact]
     public async Task When_the_phone_wins_nothing_of_it_is_lost_and_what_was_sent_goes_again_with_the_same_id()
     {
         var (person, folder, bank, _) = await StartWritingAsync();

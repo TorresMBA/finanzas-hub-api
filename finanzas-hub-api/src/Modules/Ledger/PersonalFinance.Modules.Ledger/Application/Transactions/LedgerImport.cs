@@ -13,8 +13,11 @@ namespace PersonalFinance.Modules.Ledger.Application.Transactions;
 /// once for all of them instead of once per movement. Everything is about the accounts of the current person.
 /// </summary>
 internal sealed class LedgerImport(
-    ILedgerDb db, LedgerScope scope, MovementBuilder builder, IAuditLog audit, IClock clock) : ILedgerImport
+    ILedgerDb db, LedgerScope scope, MovementBuilder builder, IEnumerable<IOperationUsage> usages, IAuditLog audit, IClock clock) : ILedgerImport
 {
+    private static readonly Error InUse = Error.BusinessRule(
+        "ledger.import.in_use", "Another application, a goal or a shared expense depends on some of these movements.");
+
     public async Task<Result<Guid>> OpenAccountAsync(string name, LedgerAccountType type, string currency, CancellationToken cancellationToken)
     {
         if (scope.Owner is not (var workspaceId, var userId))
@@ -93,5 +96,68 @@ internal sealed class LedgerImport(
         }
 
         return new LedgerImportOutcome(operations.Select(operation => operation.Id).ToList(), null, null);
+    }
+
+    public async Task<LedgerImportStanding> GetStandingAsync(IReadOnlyCollection<Guid> operationIds, CancellationToken cancellationToken)
+    {
+        // The ones registered by this same command are not in the database yet.
+        var ids = operationIds.ToHashSet();
+        var operations = (await InForce(ids).AsNoTracking().ToListAsync(cancellationToken))
+            .Concat(db.Operations.Local.Where(operation => ids.Contains(operation.Id) && operation.Status != OperationStatus.Voided))
+            .DistinctBy(operation => operation.Id).ToList();
+        return new LedgerImportStanding(operations.Count, await CountInUseAsync(operations, cancellationToken));
+    }
+
+    public async Task<Result<int>> VoidAsync(IReadOnlyCollection<Guid> operationIds, string reason, CancellationToken cancellationToken)
+    {
+        if (scope.Owner is not (_, var userId))
+        {
+            return LedgerErrors.Unauthenticated;
+        }
+
+        var operations = await InForce(operationIds).ToListAsync(cancellationToken);
+        if (await CountInUseAsync(operations, cancellationToken) > 0)
+        {
+            return InUse;
+        }
+
+        foreach (var operation in operations)
+        {
+            var voided = operation.Void(reason, clock.UtcNow);
+            if (voided.IsFailure)
+            {
+                return voided.Error;
+            }
+        }
+
+        // A fee added later to one of its transfers goes with it, as when voiding it by hand.
+        var ids = operations.ConvertAll(operation => (Guid?)operation.Id);
+        foreach (var fee in await db.Operations.Include(operation => operation.Entries)
+                     .Where(fee => fee.SourceModule == TransferFees.Module && fee.SourceType == TransferFees.Type && ids.Contains(fee.SourceId) && fee.Status != OperationStatus.Voided)
+                     .ToListAsync(cancellationToken))
+        {
+            fee.VoidFee(reason, audit, clock);
+        }
+
+        if (operations.Count > 0)
+        {
+            audit.Record(new AuditEntry("ledger", "ledger.import.voided", "operation", operations[0].Id)
+            {
+                OwnerUserId = userId,
+                After = new { operations.Count, VoidReason = reason, Operations = operations.ConvertAll(operation => operation.Id) }
+            });
+        }
+
+        return operations.Count;
+    }
+
+    /// <summary>The owner filter leaves out the ones of anyone else.</summary>
+    private IQueryable<Operation> InForce(IReadOnlyCollection<Guid> operationIds) =>
+        db.Operations.Include(operation => operation.Entries).Where(operation => operationIds.Contains(operation.Id) && operation.Status != OperationStatus.Voided);
+
+    private async Task<int> CountInUseAsync(List<Operation> operations, CancellationToken cancellationToken)
+    {
+        var inUse = await usages.InUseAsync(cancellationToken);
+        return operations.Count(operation => !LedgerSync.CanBeAdopted(operation) || inUse.Contains(operation.Id));
     }
 }

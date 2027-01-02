@@ -84,6 +84,9 @@ public sealed partial class BluecoinsConnection : AggregateRoot, IOwned
 
     private static readonly TimeSpan RetryWriting = TimeSpan.FromMinutes(2);
 
+    /// <summary>A little over what the files have to be left alone for, counting from our own writing.</summary>
+    private static readonly TimeSpan NextBatch = TimeSpan.FromMinutes(3);
+
     private BluecoinsConnection()
     {
     }
@@ -196,12 +199,17 @@ public sealed partial class BluecoinsConnection : AggregateRoot, IOwned
     public void Writing(long lastChange) => WrittenChange = lastChange;
 
     /// <param name="copy">The copy that was left there, when it was written: it is not a new one to bring.</param>
-    public void NoteWrite(BluecoinsWrite outcome, BluecoinsCopyInfo? copy, DateTimeOffset now)
+    /// <param name="isFull">The copy took all it could, so there may be more waiting.</param>
+    public void NoteWrite(BluecoinsWrite outcome, BluecoinsCopyInfo? copy, bool isFull, DateTimeOffset now)
     {
         LastWrite = outcome;
         if (copy is not null)
         {
             (CopyHash, WrittenAt) = (copy.Hash, now);
+            if (isFull)
+            {
+                Hurry(now + NextBatch);
+            }
         }
         else if (IsEnabled && outcome == BluecoinsWrite.Postponed)
         {
@@ -225,6 +233,15 @@ public sealed partial class BluecoinsConnection : AggregateRoot, IOwned
         StartedAt ??= now;
         (NextCheckAt, RequestedAt, RequestedMatches, RequestedRemovals) = (now, now, matches, confirmedRemovals);
         return Result.Success();
+    }
+
+    /// <summary>Brings the next look forward, without answering for the person anything it may ask.</summary>
+    public void Hurry(DateTimeOffset moment)
+    {
+        if (IsEnabled && NextCheckAt > moment)
+        {
+            NextCheckAt = moment;
+        }
     }
 
     public bool IsDue(DateTimeOffset now) => IsEnabled && VerifiedAt is not null && NextCheckAt <= now;

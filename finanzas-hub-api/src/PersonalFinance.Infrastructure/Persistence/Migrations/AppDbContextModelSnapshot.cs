@@ -1214,11 +1214,19 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("record_count");
 
+                    b.Property<bool>("SendsToBluecoins")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sends_to_bluecoins");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UndoneAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("undone_at");
 
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
@@ -1238,9 +1246,9 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
 
                     b.ToTable("import_sessions", "integrations", t =>
                         {
-                            t.HasCheckConstraint("ck_import_sessions_format", "format IN ('Csv', 'Bluecoins', 'Ofx', 'Xlsx')");
+                            t.HasCheckConstraint("ck_import_sessions_format", "format IN ('Csv', 'Bluecoins', 'Ofx', 'Xlsx', 'Template')");
 
-                            t.HasCheckConstraint("ck_import_sessions_status", "status IN ('Review', 'Committed')");
+                            t.HasCheckConstraint("ck_import_sessions_status", "status IN ('Review', 'Committed', 'Undone')");
                         });
                 });
 

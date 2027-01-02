@@ -186,6 +186,110 @@ public class ImportsTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task The_template_offers_the_accounts_and_categories_of_its_owner_and_comes_back_filled_in()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var (bcp, cash) = ((await brian.OpenAccountAsync("BCP", 1000m)).Id(), (await brian.OpenAccountAsync("Efectivo")).Id());
+        var juan = await api.RegisterWithActiveWorkspaceAsync("Juan");
+        await juan.OpenAccountAsync("Cuenta de Juan");
+
+        var template = await brian.Client.GetByteArrayAsync(Url(brian, "/template"));
+        Assert.Equal(HttpStatusCode.NotFound, (await juan.Client.GetAsync(Url(brian, "/template"))).StatusCode);
+
+        async Task<JsonElement> FillAsync(params object?[][] rows)
+        {
+            using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(template));
+            var sheet = workbook.Worksheet(1);
+            foreach (var (row, cells) in rows.Index())
+            {
+                foreach (var (column, value) in cells.Index())
+                {
+                    sheet.Cell(row + 2, column + 1).Value = ClosedXML.Excel.XLCellValue.FromObject(value);
+                }
+            }
+
+            using var filled = new MemoryStream();
+            workbook.SaveAs(filled);
+            var content = new ByteArrayContent(filled.ToArray());
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            return await ReadAsync(await brian.Client.PostAsync(Url(brian, "?fileName=plantilla.xlsx"), content));
+        }
+
+        // What its lists offer is his, and only his. The sheet to fill in is the first one.
+        using (var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(template)))
+        {
+            Assert.Equal("Cuenta destino", workbook.Worksheet(1).Cell(1, 7).GetString());
+            var options = workbook.Worksheet("Listas").CellsUsed().Select(cell => cell.GetString()).ToList();
+            Assert.Contains("BCP", options);
+            Assert.Contains(options, option => option.EndsWith("Supermercado", StringComparison.Ordinal));
+            Assert.DoesNotContain("Cuenta de Juan", options);
+        }
+
+        var day = new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Unspecified);
+        object?[] market = [day, "Gasto", "Mercado", 80.5, "Educación", "BCP", "", "", "casa"];
+        object?[] salary = [day, "Ingreso", "Sueldo diciembre", 3000, "Sueldo", "bcp"];
+        object?[] withdrawal = [day, "Transferencia", "Retiro", 200, "", "BCP", "Efectivo"];
+        object?[] unknown = [day, "Gasto", "Otro", 5, "Educacion", "Cuenta de Juan"];
+        object?[] wrongKind = [day, "Gasto", "Otro", 5, "Sueldo", "BCP"];
+
+        // No account has to be chosen nor mapped. A row that names what he does not have says so, and the rest goes in.
+        var detail = await FillAsync(unknown, market, salary, withdrawal, wrongKind);
+        Assert.Equal(("template", (3, 0, 0, 2, 0)), (detail.GetProperty("import").GetProperty("format").GetString(), Counts(detail)));
+        Assert.Equal(
+            ["La cuenta «Cuenta de Juan» no existe o está archivada.", "La categoría «Sueldo» es de ingresos y la fila es un gasto."],
+            detail.GetProperty("records").EnumerateArray().Select(record => record.GetProperty("error").GetString()).OfType<string>());
+        await ReadAsync(await CommitAsync(brian, detail.GetProperty("import").Id()));
+        Assert.Equal((1000m - 80.5m + 3000m - 200m, 200m), (await brian.BalanceAsync(bcp), await brian.BalanceAsync(cash)));
+
+        // The same file with one more row, without category: only that row is new, and its category is chosen on screen.
+        object?[] bread = [day, "Gasto", "Pan", 3, "", "Efectivo"];
+        Assert.Equal((0, 1, 3, 0, 0), Counts(await FillAsync(market, salary, withdrawal, bread)));
+    }
+
+    [Fact]
+    public async Task Undoing_an_import_voids_all_of_it_at_once_and_it_can_come_in_again()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var (bcp, cash) = ((await brian.OpenAccountAsync("BCP", 1000m)).Id(), (await brian.OpenAccountAsync("Efectivo")).Id());
+        await brian.SpendAsync(bcp, 10m, description: "A mano", occurredOn: "2026-12-03");
+        const string File = "Fecha,Tipo,Nombre,Importe,Categoría,Cuenta,Cuenta destino,Nota,Etiquetas\n"
+            + "03/12/2026,Gasto,Mercado,80,Supermercado,BCP,,,\n03/12/2026,Ingreso,Sueldo,500,Sueldo,BCP,,,\n03/12/2026,Transferencia,Retiro,200,,BCP,Efectivo,,";
+        var importId = (await ReadAsync(await UploadAsync(brian, File))).GetProperty("import").Id();
+
+        Task<HttpResponseMessage> UndoAsync(TestAccount person, string key)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, Url(person, $"/{importId}/undo"));
+            request.Headers.Add(ApiControllerBase.IdempotencyKeyHeader, key);
+            return person.Client.SendAsync(request);
+        }
+
+        Assert.Equal("imports.not_committed", await Accounts.CodeOfAsync(await UndoAsync(brian, "antes")));
+        var undo = (await ReadAsync(await CommitAsync(brian, importId))).GetProperty("undo");
+        Assert.Equal((3, JsonValueKind.Null), (undo.GetProperty("movements").GetInt32(), undo.GetProperty("block").ValueKind));
+
+        // Since then one was voided by hand and the transfer got a fee.
+        var items = (await brian.TransactionsAsync()).GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("description").GetString()!, item => item.Id());
+        await brian.Client.PostAsJsonAsync($"{Books.TransactionsUrl(brian.PersonalWorkspaceId)}/{items["Mercado"]}/void", new { reason = "Error" });
+        Assert.Equal(HttpStatusCode.OK, (await brian.EditTransferAsync(items["Retiro"], bcp, cash, 200m, occurredOn: "2026-12-03", fee: 3m)).StatusCode);
+        Assert.Equal(1000m - 10m + 500m - 203m, await brian.BalanceAsync(bcp));
+
+        var juan = await api.RegisterWithActiveWorkspaceAsync("Juan");
+        Assert.Equal(HttpStatusCode.NotFound, (await UndoAsync(juan, "ajena")).StatusCode);
+
+        // What was registered by hand stays. Asking twice is asking once.
+        var undone = await ReadAsync(await UndoAsync(brian, "deshacer"));
+        Assert.Equal(HttpStatusCode.OK, (await UndoAsync(brian, "deshacer")).StatusCode);
+        Assert.Equal("undone", undone.GetProperty("import").GetProperty("status").GetString());
+        Assert.All(undone.GetProperty("records").EnumerateArray(), record => Assert.Equal("undone", record.GetProperty("state").GetString()));
+        Assert.Equal((990m, 0m), (await brian.BalanceAsync(bcp), await brian.BalanceAsync(cash)));
+        Assert.Equal("imports.not_committed", await Accounts.CodeOfAsync(await UndoAsync(brian, "otra vez")));
+        Assert.Equal("imports.already_committed", await Accounts.CodeOfAsync(await CommitAsync(brian, importId)));
+
+        // Nothing of it is in the ledger, so the same file is all new.
+        Assert.Equal((3, 0, 0, 0, 0), Counts(await ReadAsync(await UploadAsync(brian, File))));
+    }
+
+    [Fact]
     public async Task A_rule_written_during_the_review_classifies_the_lines_still_without_category_and_leaves_the_rest_alone()
     {
         var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");

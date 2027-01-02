@@ -17,7 +17,8 @@ internal sealed class SyncBluecoinsJob(IServiceScopeFactory scopeFactory, ILogge
 {
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
 
-    protected override TimeSpan Interval => TimeSpan.FromMinutes(1);
+    /// <summary>How long someone who asks to synchronise now may wait. Whoever is not due costs one query, and Google is not asked.</summary>
+    protected override TimeSpan Interval => TimeSpan.FromSeconds(10);
 
     protected override async Task RunAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
