@@ -8,21 +8,21 @@
 | Servicios de dominio | `GoalProjection` (función pura) |
 | Posee | Esquema `goals` |
 | Consulta de otros | `Ledger.Contracts`, `Workspaces.Contracts`, `Notifications.Contracts` |
-| Eventos | `GoalContributionAdded` (I), `GoalTargetReached` (I), `GoalParticipantAdded` (I), `GoalCancelled` (I) |
+| Eventos | Ninguno propio. Reacciona a `LedgerOperationChanged` (anular el gasto pagado con la meta). Avisos y señales los publica el caso de uso |
 
 Una meta personal es una meta con un solo participante. No hay dos modelos.
 
 | Caso de uso | Autorización | Entrada | Reglas | Efectos y eventos |
 |---|---|---|---|---|
-| CreateGoal | Miembro | nombre, objetivo, moneda, fecha, cuenta vinculada opcional, participantes | Objetivo > 0; los participantes son miembros activos | El creador es Owner de la meta; `GoalParticipantAdded` |
+| CreateGoal | Miembro | nombre, objetivo, moneda, fecha, cuenta vinculada opcional, participantes | Objetivo > 0; los participantes son miembros activos | El creador es Owner de la meta |
 | UpdateGoal | Owner de la meta | nombre, objetivo, fecha | Con control de concurrencia | Recalcula estado |
 | AddParticipant / RemoveParticipant | Owner de la meta | usuario | Miembro activo; no se quita a quien tiene aportes: pasa a `Left` | — |
 | LeaveGoal | Participante | — | El Owner debe transferir antes | — |
-| ContributeToGoal | Participante | monto, cuenta origen, fecha | Cuenta propia y activa; moneda = la de la meta | Aporte y transferencia en Ledger en una transacción; `GoalContributionAdded`; `GoalTargetReached` si cruza el objetivo |
+| ContributeToGoal | Participante | monto, cuenta origen, fecha | Cuenta propia y activa; moneda = la de la meta | Aporte y transferencia en Ledger en una transacción |
 | WithdrawFromGoal | Participante, sobre lo suyo | monto, cuenta destino | No más que su saldo aportado | Transferencia inversa |
 | VoidContribution | Autor del aporte | id | — | Anula aporte y operación |
 | SetAutoContribution | Participante | monto, día, cuenta origen | — | Crea o actualiza regla en Scheduling |
-| ArchiveGoal / CancelGoal | Owner de la meta | — | Archivar no mueve dinero. Cancelar devuelve lo de cada participante a las cuentas de donde salió (desde el 18-oct-2026) | `GoalCancelled` |
+| ArchiveGoal / CancelGoal | Owner de la meta | — | Archivar no mueve dinero. Cancelar devuelve lo de cada participante a las cuentas de donde salió (desde el 18-oct-2026) | — |
 | GetGoals, GetGoalDetail (queries) | Participante | estado | El detalle muestra aportes de todos, nunca la cuenta origen ajena | — |
 
 ## Estado tras la fase 8
@@ -33,7 +33,7 @@ Implementado: `CreateGoal`, `UpdateGoal`, `AddParticipant`, `RemoveParticipant` 
 
 El dinero de cada participante está en su propio fondo, una cuenta `GoalFund` del ledger que abre `ILedgerPosting.OpenGoalFundAsync` con su primer aporte, fuera del patrimonio. Aportar y retirar son transferencias entre una cuenta suya y ese fondo (`MoveGoalMoneyAsync`), con `source = goals`. Lo ahorrado en la meta es la suma de los aportes, nunca una columna.
 
-Diferido: aporte automático, cuenta vinculada, anular un aporte, traspasar la propiedad. Las diferencias con el diseño están en [phases.md](../roadmap/phases.md).
+Diferido: aporte automático, cuenta vinculada, traspasar la propiedad. Las diferencias con el diseño están en [phases.md](../roadmap/phases.md).
 
 ### Ajustes del 18-oct-2026
 

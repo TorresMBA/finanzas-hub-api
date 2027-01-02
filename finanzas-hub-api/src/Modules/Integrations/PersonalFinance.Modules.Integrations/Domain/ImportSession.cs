@@ -164,9 +164,10 @@ public sealed class ImportSession : AggregateRoot, IOwned
             return Error.Validation("imports.mapping_invalid", "Choose one of your accounts or a new one, not both.");
         }
 
-        if (createAs is not null && mapping.SourceName.Length == 0)
+        // A statement is of one of their accounts, and the template only names accounts they have.
+        if (createAs is not null && (mapping.SourceName.Length == 0 || Format == ImportFormat.Template))
         {
-            return Error.Validation("imports.mapping_invalid", "A statement is imported into one of your accounts.");
+            return Error.Validation("imports.mapping_invalid", "This file is imported into accounts you already have.");
         }
 
         mapping.Set(accountId, createAs);

@@ -57,8 +57,8 @@ public sealed record LedgerMerchantTotal(string Name, int Count, decimal Amount)
 
 public sealed record LedgerMerchantTotals(IReadOnlyList<LedgerMerchantTotal> Merchants, IReadOnlyList<string> MissingRates);
 
-/// <summary>One expense, as a budget lists it.</summary>
-/// <param name="Amount">Positive, in the currency of the account.</param>
+/// <summary>One expense, or what was given back of one, as a budget lists it.</summary>
+/// <param name="Amount">In the currency of the account; negative for a refund, which takes from what was spent.</param>
 /// <param name="CategoryId">The category it went on, which may be a subcategory of the one asked for.</param>
 /// <param name="BaseAmount">In the base currency; null when there is no rate for its currency.</param>
 public sealed record LedgerExpense(
@@ -182,7 +182,7 @@ public interface ILedgerQueries
 
     Task<LedgerCategoryTotals> GetCategoryTotalsAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
-    /// <summary>The expenses of some categories in a period, newest first. Subcategories are not added: name them.</summary>
+    /// <summary>The expenses and refunds of some categories in a period, newest first: they add up to their total. Subcategories are not added: name them.</summary>
     Task<IReadOnlyList<LedgerExpense>> GetExpensesAsync(IReadOnlyCollection<Guid> categoryIds, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
     /// <summary>The credit cards that owe something, each with the next day a payment is due, today included.</summary>

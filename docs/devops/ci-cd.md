@@ -45,7 +45,7 @@ Las copias de la base no son cosa del pipeline: las hace el servidor ([operation
 |---|---|
 | Build, lint y tests | `npm ci`, `npm run lint`, `npm test -- --watch=false` (Vitest + jsdom, sin navegador), `npm run build` |
 | SonarQube | `mercury-ci sonar`, excluyendo `node_modules`, `dist`, `.angular`, `e2e`, `test-results` y el `schema.ts` generado, con dos reglas de HTML ignoradas ([excepciones](#quality-gate-y-excepciones-de-sonarqube)) |
-| Análisis | Quality gate, Semgrep, Trivy y gitleaks en paralelo |
+| Análisis | Quality gate, Semgrep y Trivy en paralelo |
 | Imagen | `mercury-ci package spa dist/finanzas-hub-web/browser` con la `Dockerfile` del repo, y Trivy sobre la imagen |
 | Deploy dev / Aprobar prod / Deploy prod | `mercury-ci deploy finanzas-hub-web <env>` con 128 MB |
 
@@ -78,7 +78,7 @@ Un caso puntual que no merezca una regla se marca en SonarQube como *Accepted* o
 
 ## Antes de subir
 
-El CI comprueba menos que tu máquina. Antes de un push a `main`:
+El CI no corre los tests E2E ni construye otra rama que `main`. Antes de un push a `main`:
 
 ```powershell
 # finanzas-hub-api

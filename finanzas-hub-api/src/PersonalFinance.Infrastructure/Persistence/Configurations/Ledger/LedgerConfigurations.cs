@@ -140,7 +140,8 @@ internal sealed class EntryConfiguration : IEntityTypeConfiguration<Entry>
 
         builder.HasOne<Account>().WithMany().HasForeignKey(entry => entry.AccountId).OnDelete(DeleteBehavior.Restrict);
 
-        // The balance of an account is answered from this index alone.
-        builder.HasIndex(entry => new { entry.AccountId, entry.OccurredOn }).IncludeProperties(entry => entry.SignedAmount).HasFilter("is_effective");
+        // The balance of an account is answered from this index alone, the owner filter included.
+        builder.HasIndex(entry => new { entry.AccountId, entry.OccurredOn })
+            .IncludeProperties(entry => new { entry.SignedAmount, entry.OwnerUserId, entry.WorkspaceId }).HasFilter("is_effective");
     }
 }

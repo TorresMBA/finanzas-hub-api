@@ -71,7 +71,7 @@ public sealed class TemplateChoices(IReadOnlyList<LedgerAccountBalance> accounts
 
     public IReadOnlyList<string> Categories(bool isIncome) => Sorted(categories.Where(category => IsIncome(category) == isIncome).Select(Label));
 
-    public LedgerAccountBalance? AccountOf(string? name) => _accounts.FirstOrDefault(account => TextKey.Of(account.Name) == TextKey.Of(name));
+    public LedgerAccountBalance? AccountOf(string? name) => TextKey.Find(_accounts, account => account.Name, name);
 
     public Guid? CategoryOf(bool isIncome, string label) => Find(isIncome, label)?.Id;
 
@@ -131,10 +131,15 @@ public sealed class TemplateChoices(IReadOnlyList<LedgerAccountBalance> accounts
     /// <summary>As the list shows it; typed by hand, the name of a subcategory is enough when only one has it.</summary>
     private CategoryInfo? Find(bool isIncome, string label)
     {
-        var key = TextKey.Of(label);
         var used = categories.Where(category => IsIncome(category) == isIncome).ToList();
+        if (TextKey.Find(used, Label, label) is { } shown)
+        {
+            return shown;
+        }
+
+        var key = TextKey.Of(label);
         var named = used.Where(category => TextKey.Of(category.Name) == key).ToList();
-        return used.FirstOrDefault(category => TextKey.Of(Label(category)) == key) ?? (named.Count == 1 ? named[0] : null);
+        return named.Count == 1 ? named[0] : null;
     }
 
     private static bool IsIncome(CategoryInfo category) => category.Use == CategoryUse.Income;

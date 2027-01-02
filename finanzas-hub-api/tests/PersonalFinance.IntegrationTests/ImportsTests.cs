@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -158,6 +159,63 @@ public class ImportsTests(ApiFixture api)
         workbook.SaveAs(stream);
 
         Assert.Null(await api.ExecuteAsync(services => Task.FromResult(services.GetRequiredService<ISpreadsheets>().ReadFirstSheet(stream.ToArray()))));
+    }
+
+    /// <summary>A workbook whose sheet holds exactly this, which Excel would never write.</summary>
+    private static byte[] WorkbookOf(string rows)
+    {
+        using var stream = new MemoryStream();
+        using (var workbook = new ClosedXML.Excel.XLWorkbook())
+        {
+            workbook.AddWorksheet("Hoja").Cell(1, 1).Value = 1;
+            workbook.SaveAs(stream);
+        }
+
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            zip.GetEntry("xl/worksheets/sheet1.xml")!.Delete();
+            using var sheet = new StreamWriter(zip.CreateEntry("xl/worksheets/sheet1.xml").Open());
+            sheet.Write($"<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>{rows}</sheetData></worksheet>");
+        }
+
+        return stream.ToArray();
+    }
+
+    [Fact]
+    public void A_workbook_made_to_bring_the_API_down_does_not()
+    {
+        var spreadsheets = api.Services.GetRequiredService<ISpreadsheets>();
+
+        // Calculating this formula ends the process, which no exception handler can stop: it is never calculated.
+        const int Depth = 50_000;
+        Assert.Equal([[string.Empty, "7"]], spreadsheets.ReadFirstSheet(WorkbookOf(
+            $"<row r=\"1\"><c r=\"A1\"><f>{new string('(', Depth)}1{new string(')', Depth)}</f></c><c r=\"B1\"><f>3+4</f><v>7</v></c></row>"))!);
+
+        // Millions of cells that compress to a small file are counted before opening it.
+        Assert.Null(spreadsheets.ReadFirstSheet(WorkbookOf(string.Concat(Enumerable.Repeat($"<row>{string.Concat(Enumerable.Repeat("<c><v>1</v></c>", 90))}</row>", 6_000)))));
+    }
+
+    [Fact]
+    public async Task Names_that_differ_in_an_accent_and_lines_that_do_not_fit_are_never_guessed()
+    {
+        var brian = await api.RegisterWithActiveWorkspaceAsync("Brian");
+        var (accented, plain) = ((await brian.OpenAccountAsync("Crédito")).Id(), (await brian.OpenAccountAsync("Credito")).Id());
+        const string Header = "Fecha,Tipo,Nombre,Importe,Categoría,Cuenta,Cuenta destino,Nota,Etiquetas\n";
+
+        var detail = await ReadAsync(await UploadAsync(brian, $"{Header}03/12/2026,Gasto,Mercado,80,supermercado,Credito,,,\n03/12/2026,Gasto,Duda,5,Supermercado,Credíto,,,"));
+        Assert.Equal((1, 0, 0, 1, 0), Counts(detail));
+        var importId = detail.GetProperty("import").Id();
+
+        // The template only names accounts the person has: it opens none.
+        var mapping = detail.GetProperty("accounts")[0].Id();
+        Assert.Equal("imports.mapping_invalid", await Accounts.CodeOfAsync(await brian.Client.PutAsJsonAsync(Url(brian, $"/{importId}/accounts/{mapping}"), new { createAs = "bank" })));
+        await ReadAsync(await CommitAsync(brian, importId));
+        Assert.Equal((0m, -80m), (await brian.BalanceAsync(accented), await brian.BalanceAsync(plain)));
+
+        // A bank table with an amount and a category no column could hold.
+        var odd = await ReadAsync(await UploadAsync(
+            brian, $"Fecha;Descripción;Monto;Categoría\n05/10/2026;Enorme;-99999999999999999999;\n05/10/2026;Larga;-5;{new string('x', 250)}\n05/10/2026;Una;-6;Mercadería\n06/10/2026;Otra;-7;Mercaderia", plain));
+        Assert.Equal((3, 1), (Counts(odd).Ready + Counts(odd).Pending, Counts(odd).Invalid));
     }
 
     [Fact]

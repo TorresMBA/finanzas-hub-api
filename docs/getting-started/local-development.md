@@ -30,7 +30,7 @@ cd ../finanzas-hub-web
 npm ci
 npm start
 
-# 5. Worker, en otra terminal. Solo hace falta cuando trabajas en un job. Siempre después de la API:
+# 5. Worker, en otra terminal. Hace falta para los correos, los programados, Bluecoins y los E2E. Siempre después de la API:
 #    es ella quien aplica las migraciones, y sin ellas un job falla con «no existe la columna» hasta que arranca
 cd ../finanzas-hub-api
 dotnet run --project src/PersonalFinance.Worker
@@ -66,9 +66,11 @@ Los secretos no van en `appsettings`: `dotnet user-secrets` en local, variables 
 | `Email:PickupDirectory` | `personal-hub-mail` en la carpeta temporal del sistema | Dónde se escriben esos archivos |
 | `RateLimiting:AuthPermitsPerMinute` | 20; 300 en Development | Peticiones a `/auth` por minuto y dirección |
 
+Para ver los correos en Mailpit en lugar de en archivos, en el Worker: `Email:SmtpHost=localhost`, `Email:SmtpPort=1025` y `Email:SmtpEnableSsl=false`.
+
 ## Qué hace hoy la aplicación
 
-Tras la fase 1 se puede crear una cuenta, iniciar sesión, configurar el espacio personal, invitar a otras personas y gestionar miembros y roles, además de editar el perfil y las preferencias. El resto de secciones muestra todavía una página provisional.
+Todas las secciones funcionan: cuentas, transacciones, presupuestos, metas, gastos compartidos, calendario, inversiones, reportes, integraciones y configuración. Qué trae cada versión está en [CHANGELOG.md](../../CHANGELOG.md).
 
 Los correos (confirmación, recuperación de contraseña, invitaciones) los envía el Worker. En local, sin servidor SMTP, aparecen como archivos `.eml` en `%TEMP%\personal-hub-mail`: ábrelos para copiar el enlace.
 
@@ -115,8 +117,8 @@ Para comprobarlo, con la API y el Worker en marcha, pide en `/forgot-password` l
 
 ## Worker
 
-`PersonalFinance.Worker` ejecuta los jobs: lo que corre sin una petición (limpieza, y más adelante envíos, pagos programados e importaciones). Es la misma aplicación que la API, sin HTTP, y usa la misma cadena de conexión de `user-secrets`.
+`PersonalFinance.Worker` ejecuta los jobs: lo que corre sin una petición. Es la misma aplicación que la API, sin HTTP, y usa la misma cadena de conexión de `user-secrets`.
 
 - La API no ejecuta ningún job. Si el Worker no está en marcha, lo encolado espera.
 - El Worker no aplica migraciones. Si arranca antes que la API en una base vacía, sus jobs fallan, lo registran y reintentan al minuto.
-- Sus jobs de hoy son el envío de correos y la purga diaria de claves de idempotencia. Hace falta tenerlo en marcha para recibir los correos de confirmación, recuperación e invitación, y para los tests E2E.
+- Sus jobs son siete: latido, correos, WhatsApp, movimientos programados, Bluecoins, purga de claves de idempotencia y purga de avisos. Hace falta tenerlo en marcha para recibir los correos de confirmación, recuperación e invitación, y para los tests E2E.

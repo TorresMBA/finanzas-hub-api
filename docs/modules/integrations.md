@@ -8,14 +8,13 @@
 | Servicios | `IImportSourceAdapter` (CSV genérico, XLSX, OFX, Bluecoins), `DuplicateDetector`, `RuleEngine`, `ChatCommandParser` |
 | Posee | Esquema `integrations` |
 | Consulta de otros | `Ledger.Contracts`, `Categories.Contracts`, `Notifications.Contracts` |
-| Eventos | `ImportCommitted` (D, publica notificación) |
+| Eventos | Ninguno propio. Reacciona a `InboundMessageReceived` |
 
 | Caso de uso | Autorización | Entrada | Reglas | Efectos y eventos |
 |---|---|---|---|---|
-| UploadImport | Dueño | archivo, cuenta destino, formato | Máximo 10 MB; el hash evita reprocesar el mismo archivo | Sesión `Uploaded`; análisis en segundo plano |
-| ParseImport (Sistema) | Como el dueño | sesión | Normaliza, marca inválidos, detecta duplicados por huella contra el ledger, aplica reglas | Sesión `Parsed` |
+| UploadImport | Dueño | archivo, cuenta destino | Máximo 10 MB. Lee el archivo en la misma petición: normaliza, marca lo inválido con su motivo, detecta duplicados contra el ledger y aplica reglas | Sesión en revisión |
 | ReviewRecord | Dueño | categoría, excluir | Solo antes de confirmar | — |
-| CommitImport | Dueño | sesión | Idempotente; cada registro se confirma una vez | Operaciones en Ledger con `origin = Import`; `ImportCommitted` |
+| CommitImport | Dueño | sesión | Idempotente; cada registro se confirma una vez | Operaciones en Ledger con `origin = Import` |
 | DiscardImport | Dueño | sesión | — | Borra el staging |
 | CreateRule, UpdateRule, ToggleRule, DeleteRule | Dueño | patrón, categoría, tags, prioridad | Categoría propia | — |
 | HandleInboundMessage (Sistema, consume `InboundMessageReceived`) | Usuario del teléfono verificado | texto | Solo comandos de lectura en MVP; teléfono no verificado se ignora | Responde por `IDirectMessenger` |
@@ -29,6 +28,7 @@
 | Sesión | `ImportSession` con sus cuentas (`ImportAccount`) y categorías (`ImportCategory`) del archivo; `ImportRecord` es staging en tabla aparte, borrado en cascada al descartar |
 | Estado de una línea | Se calcula al leer, no se guarda: inválida, ya registrada, excluida, sin cuenta, otra moneda, sin categoría, lista o importada |
 | Duplicados | Contra `ILedgerImport.GetEntryKeysAsync`; se recalculan al cambiar una cuenta y al confirmar |
+| Montos y nombres | Un monto de banco con tres decimales no se adivina (puede ser de miles): la línea queda como inválida. Dos cuentas o categorías que solo difieren en una tilde se distinguen por el nombre exacto |
 | Límites | 10 MB, 10 000 líneas; el contenido del archivo no se registra en logs ni se guarda, solo su SHA-256 |
 | API | `W/imports` (subida con el archivo como cuerpo, detalle paginado, `accounts/{id}`, `categories/{id}`, `records/{id}`, `commit`, descartar) y `W/categorization-rules` |
 | Pantalla | `/integrations`: subida, historial, reglas y la revisión |
@@ -124,7 +124,7 @@ Cada persona lo activa en `/integrations`; está apagado por defecto. Cómo se c
 | `POST /sync` | Deja pedida la sincronización y responde 202; la hace el Worker. La primera vez es también la confirmación para seguir solo |
 
 - **La carpeta es de quien la conecta.** Conocer su enlace no basta: hay que crear dentro una carpeta con un código que solo ve esa persona, y un lector no puede.
-- `SyncBluecoinsJob` mira cada 10 segundos a quién le toca: cada 30 minutos, o enseguida si lo pidió. Actúa como cada persona, sin saltarse el filtro de dueño, y el fallo de una no detiene a las demás. Solo llama a Google por quien lo tiene encendido y confirmado.
+- `SyncBluecoinsJob` mira cada 10 segundos a quién le toca: cada 30 minutos, o enseguida si lo pidió. Es una sola consulta para todos (`ListBluecoinsPeople`), que solo saca los ID del espacio y de su dueño. Actúa como cada persona, sin saltarse el filtro de dueño, y el fallo de una no detiene a las demás. Solo llama a Google por quien lo tiene encendido y confirmado.
 - Una copia igual a la anterior (mismo `md5Checksum`) no se descarga. Si Google falla, se reintenta a los 5 minutos y lo pedido sigue pedido.
 - Avisos con la categoría `Sync`, una vez por copia: pide confirmación, no se puede abrir la carpeta, copia ilegible o 48 horas sin una nueva.
 - La tabla es `bluecoins_connections`, una por persona y libro. `GoogleBluecoinsDrive` habla con Google sin su SDK, con permiso de solo lectura salvo para lo siguiente.
@@ -139,7 +139,7 @@ Apagado por defecto. Por qué y cómo se escribe: [ADR-026](../adr/ADR-026-escri
 | `GET /outgoing` | Lo registrado aquí que el celular aún no tiene: por salir, enviado, o por qué no puede ir |
 | `GET /originals`, `GET /originals/{id}` | Las tres últimas copias de antes de escribir, y su descarga |
 
-- Después de traer, el job hace cuatro pasos, cada uno en su propio ámbito: descargar (`DraftBluecoinsCopy`), preparar y guardar los ID (`PackBluecoinsCopy`), subir (`SendBluecoinsParcel`) y anotar (`RecordBluecoinsWrite`). Ninguna transacción espera a Google.
+- Después de traer, el job hace cuatro pasos, cada uno en su propio ámbito: descargar (`DraftBluecoinsCopy`), preparar y guardar los ID (`PackBluecoinsCopy`), subir (`SendBluecoinsParcel`) y anotar (`RecordBluecoinsWrite`). Ninguna transacción espera a Google. Si un movimiento se edita o se anula mientras se prepara la copia, no se envía: se reintenta a los dos minutos con lo que diga entonces.
 - El ledger dice qué se registró con `ILedgerSync.GetOutgoingAsync`. Al prepararlo pasa a ser de Bluecoins, así que deja de editarse aquí. Si se apaga sin haber salido, vuelve a ser de la persona (`Releases`).
 - `bluecoins_links.is_awaiting` marca lo que el celular aún no confirmó y `sent_at`, lo que ya está en la nube. Una copia del celular que lo trae lo confirma; una que no lo trae hace que se envíe otra vez, con el mismo ID.
 - No se envía lo importado de un archivo, salvo el de la plantilla cuando la persona lo pide, lo de fecha futura ni lo que se parece a un movimiento que espera a la persona.

@@ -38,9 +38,9 @@
 
 | `ErrorType` | HTTP | Ejemplo de `code` |
 |---|---|---|
-| Validation (forma) | 400, con `errors` por campo | `validation.required` |
+| Validation (forma) | 400, con `errors` por campo | `request.invalid` |
 | Unauthorized | 401 | `auth.unauthenticated` |
-| Forbidden | 403 | `goals.not_owner` |
+| Forbidden | 403 | `goals.owner_required` |
 | NotFound | 404 | `ledger.account.not_found` |
 | Conflict | 409 | `concurrency_conflict`, `idempotency.in_progress`, `categories.name_taken` |
 | BusinessRule | 422 | `ledger.transfer.same_account`, `shared.settlement.exceeds_debt` |

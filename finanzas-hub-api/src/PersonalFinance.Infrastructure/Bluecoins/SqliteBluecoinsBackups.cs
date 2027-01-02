@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using PersonalFinance.BuildingBlocks.Domain;
 using PersonalFinance.Modules.Integrations.Application.Abstractions;
 using PersonalFinance.Modules.Integrations.Domain;
+using SQLitePCL;
 
 namespace PersonalFinance.Infrastructure.Bluecoins;
 
@@ -22,6 +24,11 @@ internal sealed class SqliteBluecoinsBackups : IBluecoinsBackups
     public const int LastChangeSetting = 7;
 
     private const int CommandTimeoutSeconds = 30;
+    private const int MaxValueBytes = 100_000;
+    private const int InstructionsPerCheck = 100_000;
+
+    /// <summary>A real copy is read in under a second.</summary>
+    private static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(20);
 
     private static readonly Dictionary<string, string[]> RequiredColumns = new(StringComparer.Ordinal)
     {
@@ -60,6 +67,7 @@ internal sealed class SqliteBluecoinsBackups : IBluecoinsBackups
             var source = new SqliteConnectionStringBuilder { DataSource = $"{new Uri(path).AbsoluteUri}?immutable=1", Mode = SqliteOpenMode.ReadOnly, Pooling = false };
             using var connection = new SqliteConnection(source.ToString()) { DefaultTimeout = CommandTimeoutSeconds };
             connection.Open();
+            Restrain(connection);
             return Read(connection);
         }
         catch (Exception exception) when (exception is SqliteException or InvalidCastException or FormatException or OverflowException)
@@ -70,6 +78,17 @@ internal sealed class SqliteBluecoinsBackups : IBluecoinsBackups
         {
             folder.Delete(recursive: true);
         }
+    }
+
+    /// <summary>
+    /// A file may bring columns, checks and views that are calculated when they are read, and the timeout of a command
+    /// does not stop SQLite inside one. No value is longer than a note needs, and nothing takes longer than this.
+    /// </summary>
+    internal static void Restrain(SqliteConnection connection)
+    {
+        raw.sqlite3_limit(connection.Handle!, raw.SQLITE_LIMIT_LENGTH, MaxValueBytes);
+        var started = Stopwatch.GetTimestamp();
+        raw.sqlite3_progress_handler(connection.Handle!, InstructionsPerCheck, _ => Stopwatch.GetElapsedTime(started) > TimeLimit ? 1 : 0, null);
     }
 
     private static Result<BluecoinsBackup> Read(SqliteConnection connection)

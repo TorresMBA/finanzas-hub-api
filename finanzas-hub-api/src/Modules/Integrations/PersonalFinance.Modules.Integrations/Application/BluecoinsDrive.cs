@@ -241,13 +241,29 @@ internal sealed class RequestBluecoinsSyncHandler(IIntegrationsDb db, BluecoinsC
     }
 }
 
-/// <summary>Who the background process has to act as, one at a time. Nobody when this installation cannot read Google Drive.</summary>
+/// <summary>Who the background process has to act as now, one at a time: those whose folder is due. Nobody when this installation cannot read Google Drive.</summary>
 public sealed record ListBluecoinsPeopleQuery : IQuery<IReadOnlyList<WorkspaceMembershipInfo>>;
 
-internal sealed class ListBluecoinsPeopleHandler(IBluecoinsDrive drive, IWorkspaceAccess access) : IQueryHandler<ListBluecoinsPeopleQuery, IReadOnlyList<WorkspaceMembershipInfo>>
+internal sealed class ListBluecoinsPeopleHandler(IIntegrationsDb db, IBluecoinsDrive drive, IWorkspaceAccess access, IClock clock)
+    : IQueryHandler<ListBluecoinsPeopleQuery, IReadOnlyList<WorkspaceMembershipInfo>>
 {
-    public async Task<Result<IReadOnlyList<WorkspaceMembershipInfo>>> HandleAsync(ListBluecoinsPeopleQuery query, CancellationToken cancellationToken) =>
-        Result.Success(drive.ReaderEmail is null ? [] : await access.ListBooksAsync(cancellationToken));
+    public async Task<Result<IReadOnlyList<WorkspaceMembershipInfo>>> HandleAsync(ListBluecoinsPeopleQuery query, CancellationToken cancellationToken)
+    {
+        if (drive.ReaderEmail is null)
+        {
+            return Result.Success<IReadOnlyList<WorkspaceMembershipInfo>>([]);
+        }
+
+        // The same as BluecoinsConnection.IsDue, for everybody at once: only whose it is leaves the database.
+        var now = clock.UtcNow;
+        var due = (await db.BluecoinsConnections.IgnoreQueryFilters().AsNoTracking()
+                .Where(connection => connection.IsEnabled && connection.VerifiedAt != null && connection.NextCheckAt <= now)
+                .Select(connection => new { connection.WorkspaceId, connection.OwnerUserId }).ToListAsync(cancellationToken))
+            .Select(connection => (connection.WorkspaceId, connection.OwnerUserId)).ToHashSet();
+        return due.Count == 0
+            ? Result.Success<IReadOnlyList<WorkspaceMembershipInfo>>([])
+            : (await access.ListBooksAsync(cancellationToken)).Where(book => due.Contains((book.WorkspaceId, book.UserId))).ToList();
+    }
 }
 
 /// <summary>What was found in the folder of the current person.</summary>

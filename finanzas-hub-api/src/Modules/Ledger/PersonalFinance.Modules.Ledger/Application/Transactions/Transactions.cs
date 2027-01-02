@@ -122,6 +122,10 @@ internal sealed class EditTransactionHandler(ILedgerDb db, TransactionReader rea
             return foreign.Error;
         }
 
+        // The amount is a row of its own. Touching the movement makes whoever took it as it was meanwhile, like the
+        // synchronisation with Bluecoins, conflict with this edit instead of leaving the two places apart.
+        db.Operations.Entry(operation).Property(saved => saved.Description).IsModified = true;
+
         // The amount, the account or the date may have changed, and with them what it is worth in the base currency.
         await rates.ValueAsync(operation, cancellationToken);
         operation.Announce(LedgerOperationChange.Edited);

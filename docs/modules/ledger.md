@@ -9,7 +9,7 @@
 | Posee | Esquema `ledger` |
 | Consulta de otros | `Categories.Contracts` (validar categoría y tags), `Notifications.Contracts` (aviso de movimiento grande y de vencimiento de tarjeta) |
 | Expone | `ILedgerPosting` (registrar ingreso, gasto, reembolso y transferencia; anular; asegurar cuenta de sistema), `ILedgerQueries` (cuenta, saldos, patrimonio, gasto por categoría, flujo, movimientos, comercios, vencimientos de tarjeta) |
-| Eventos | `OperationPosted` (I), `OperationChanged` (I), `OperationVoided` (I), `AccountArchived` (I), `AccountOpened` (D) |
+| Eventos | `LedgerOperationChanged` (público), con el tipo de cambio dentro. Él mismo reacciona para avisar de un movimiento grande |
 | Estado | Fases 3 y 4 implementadas; ver abajo |
 
 Diseño completo en la sección K.
@@ -18,16 +18,16 @@ Diseño completo en la sección K.
 |---|---|---|---|---|
 | OpenAccount | Dueño | nombre, tipo, moneda, saldo inicial; en tarjeta: línea, día de pago, día de cierre opcional | Nombre único entre activas; la tarjeta exige línea > 0 | Asiento `OpeningBalance` si saldo ≠ 0 |
 | UpdateAccount | Dueño | nombre, institución, favorita, datos de tarjeta | Moneda y tipo fijos si hay asientos | Auditoría |
-| ArchiveAccount | Dueño | id | El saldo no tiene que ser cero; deja de ofrecerse | `AccountArchived` |
+| ArchiveAccount | Dueño | id | El saldo no tiene que ser cero; deja de ofrecerse | — |
 | AdjustAccountBalance | Dueño | saldo real, fecha | Calcula la diferencia contra el ledger | Asiento `Adjustment`; nunca sobrescribe |
-| PostTransaction | Dueño | tipo ingreso o gasto, cuenta, monto, categoría, fecha, descripción, comercio, tags, nota | Monto > 0; cuenta activa y propia; el tipo de la categoría coincide; moneda = la de la cuenta | `OperationPosted`; idempotente por clave |
+| PostTransaction | Dueño | tipo ingreso o gasto, cuenta, monto, categoría, fecha, descripción, comercio, tags, nota | Monto > 0; cuenta activa y propia; el tipo de la categoría coincide; moneda = la de la cuenta | `LedgerOperationChanged`; idempotente por clave |
 | PostTransfer | Dueño | origen, destino, monto origen, monto destino si la moneda difiere, fecha, comisión | Cuentas distintas, propias y activas; misma moneda implica mismo monto | Una operación con dos asientos; la comisión es un gasto vinculado |
 | EditTransfer | Dueño | los de PostTransfer | Solo dentro de un libro, vigente y registrada a mano; una cuenta archivada solo vale si ya era la suya | Antes y después en auditoría; la comisión se cambia, se añade o se anula con ella |
 | PostBookTransfer | Dueño de los dos libros | cuenta origen, espacio destino, cuenta destino, monto origen, monto destino si la moneda difiere, fecha | El destino es otro libro de la misma persona (su personal, o un Negocio u Otros suyo); cuentas propias, activas y no gestionadas; sin comisión | Dos operaciones `Transfer` de un asiento, una por libro, enlazadas por `counterpart_operation_id` |
 | PayCreditCard | Dueño | tarjeta, cuenta origen, monto, fecha | El destino es tarjeta; el origen no | Transferencia con `source = cards/payment` |
-| EditTransaction | Dueño | campos | Descriptivos: libres. Monetarios: prohibidos si viene de otro módulo o está conciliada | Antes y después en auditoría; `OperationChanged` |
+| EditTransaction | Dueño | campos | Descriptivos: libres. Monetarios: prohibidos si viene de otro módulo o está conciliada | Antes y después en auditoría; `LedgerOperationChanged` |
 | ConfirmTransaction | Dueño | id | Solo desde Pendiente | — |
-| VoidTransaction | Dueño | id, motivo | Si viene de otro módulo solo la anula ese módulo | Excluida de toda suma; `OperationVoided` |
+| VoidTransaction | Dueño | id, motivo | Si viene de otro módulo solo la anula ese módulo | Excluida de toda suma; `LedgerOperationChanged` |
 | SetTransactionTags | Dueño | tags | Máximo 10 | — |
 | GetAccounts, GetAccountSummary, GetTransactions, GetTransaction (queries) | Dueño | filtros, cursor | — | Saldos derivados |
 
@@ -39,7 +39,7 @@ Expone `ILedgerQueries` (patrimonio a una fecha, flujo por mes, totales por cate
 
 Desde la fase 7 existe `ILedgerPosting` (ingreso o gasto), que usa Scheduling. Desde la fase 8 también abre el fondo de una meta (cuenta `GoalFund`, fuera del patrimonio) y mueve dinero entre una cuenta de la persona y ese fondo; una cuenta `GoalFund` no admite movimientos hechos a mano.
 
-Diferido: el evento `AccountArchived` (con su primer consumidor); el aviso de vencimiento de tarjeta (fase 6); `ETag` (fase 8); la comisión de una transferencia; estado de cuenta, cuotas y tipo de cambio automático (fase 14).
+Diferido: `ETag`; estado de cuenta, cuotas y tipo de cambio automático (fase 14).
 
 - **No existe una columna de saldo.** El saldo de una cuenta es la suma de `signed_amount` de sus asientos efectivos, calculada en cada respuesta (`AccountBalances`). Un test falla si `Account` gana una propiedad con "Balance" en el nombre.
 - El saldo inicial es una operación `OpeningBalance` y corregir un saldo es una operación `Adjustment` por la diferencia. Ninguna de las dos es ingreso ni gasto, y ninguna se edita: se anula y se registra de nuevo.

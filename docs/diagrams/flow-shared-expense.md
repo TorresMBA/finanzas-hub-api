@@ -32,4 +32,4 @@ sequenceDiagram
     H->>DB: payee_operation_id, COMMIT
 ```
 
-Los avisos se escriben como reacción a `SharedExpensePublished` y `SettlementRecorded`, dentro de la misma transacción.
+Los avisos los escribe el mismo caso de uso con `INotificationPublisher`, dentro de la misma transacción.

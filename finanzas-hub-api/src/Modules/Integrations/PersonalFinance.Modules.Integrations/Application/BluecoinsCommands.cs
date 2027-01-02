@@ -155,7 +155,9 @@ internal sealed class MapBluecoinsHandler(
 /// <summary>Makes the books of the person say what a copy of Bluecoins says. The same copy again changes nothing.</summary>
 /// <param name="CopiedAt">When the copy was made, to refuse one older than the last.</param>
 /// <param name="ConfirmedRemovals">How many movements the person accepts to lose, when they are more than usual: the number they were shown.</param>
-public sealed record SyncBluecoinsCommand(byte[] Copy, DateTimeOffset CopiedAt, BluecoinsMatches Matches, int? ConfirmedRemovals, string IdempotencyKey)
+/// <param name="Hash">What Google says the copy adds up to, when it comes from there.</param>
+public sealed record SyncBluecoinsCommand(
+    byte[] Copy, DateTimeOffset CopiedAt, BluecoinsMatches Matches, int? ConfirmedRemovals, string IdempotencyKey, string? Hash = null)
     : ICommand<BluecoinsSyncResponse>, IIdempotentCommand;
 
 /// <param name="Counts">What was done. What the ledger refused is counted as pending.</param>
@@ -210,7 +212,7 @@ internal sealed class SyncBluecoinsHandler(
         }
 
         var done = await ApplyAsync(Decide(changes, command.Matches), sync, newsFrom, cancellationToken);
-        await outgoing.LookAsync(done, backup.Value, cancellationToken);
+        await outgoing.LookAsync(done, backup.Value, command.Hash, cancellationToken);
         var result = reader.Count(done, backup.Value.Reminders) with { Removals = counts.Removals, NeedsConfirmation = counts.NeedsConfirmation };
         audit.Record(new AuditEntry("integrations", "bluecoins.synced", "bluecoins_sync", sync.Id) { OwnerUserId = sync.OwnerUserId, After = new { sync.CopiedAt, Counts = result } });
         var waiting = done
@@ -289,6 +291,12 @@ internal sealed class SyncBluecoinsHandler(
 
         foreach (var (index, link) in adoptions)
         {
+            if (outcome.RefusedAdoptions.Contains(changes[index].MatchId!.Value))
+            {
+                done[index] = Refused(changes[index]);
+                continue;
+            }
+
             link.PointTo(changes[index].MatchId!.Value);
             db.BluecoinsLinks.Add(link);
             done[index] = changes[index] with { Link = link };

@@ -122,7 +122,7 @@ Si cuando se cierra un hotfix hay una `release/*` abierta, el hotfix entra en el
 - Un merge hacia `main` o `develop` es `--no-ff` (o el merge de un pull request, que es lo mismo): deja en el grafo de qué rama vino cada cambio. Que la rama fusionada se quede «atrás» en `git log` es lo normal; se borra al terminar.
 - Ver todas las ramas juntas: `git log --oneline --graph --decorate --all`.
 - Commits pequeños con mensaje en español que diga qué cambia para quien usa la aplicación, no qué archivos se tocaron. Al cerrar una fase, el título es `Fase N - Qué hay ahora`.
-- Pull request hacia `develop` (o hacia `main`, una release o un hotfix) con la plantilla de abajo; el CI de Jenkins compila y prueba la rama. Se fusiona con el CI en verde.
+- Pull request hacia `develop` (o hacia `main`, una release o un hotfix) con la plantilla de abajo. El CI solo construye `main`: la rama se valida en local antes de fusionar.
 - Un cambio de punta a punta usa **el mismo nombre de rama en los dos repositorios**; se fusiona primero el backend.
 - La versión de la API y la del frontend pueden ir distintas: un hotfix de solo la web sube solo `package.json` (la 1.0.1 fue así). Los tags se crean en los dos repositorios, para que `vX.Y.Z` marque el estado completo.
 

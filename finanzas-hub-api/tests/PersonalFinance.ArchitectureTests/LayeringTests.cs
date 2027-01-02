@@ -49,6 +49,9 @@ public class LayeringTests
         // Reaches another book of the signed-in person for a transfer between books (ADR-023): the destination
         // account, the other leg and that book's rates. Every query states that person as the owner.
         "PersonalFinance.Modules.Ledger.Application.Transfers.OtherBooks",
+        // Which folders of Bluecoins are due, for the Worker to act as each person afterwards. It takes only the ids of
+        // the workspace and its owner, and nothing of them.
+        "PersonalFinance.Modules.Integrations.Application.ListBluecoinsPeopleHandler",
         // Before deleting a workspace its owner asked to delete, whether each module keeps anything of it, and then
         // what goes with it (IWorkspaceContents, ADR-024). They filter by that workspace only and answer a yes or no.
         // Goals and shared expenses also say whether a member has something open before leaving (IMemberCommitments, ADR-023).

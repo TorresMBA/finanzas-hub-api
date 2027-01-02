@@ -20,7 +20,7 @@ Los dos hosts llaman a `AddInfrastructure`, así que leen las mismas claves; la 
 |---|---|---|---|---|
 | `ConnectionStrings:PersonalFinance` (`ConnectionStrings__PersonalFinance`) | **Sí**, lleva la contraseña de PostgreSQL | Obligatoria | Obligatoria | Acceso a la base. Sin ella la API no arranca en Production |
 | `Email:SmtpUser`, `Email:SmtpPassword` (`Email__SmtpPassword`…) | **Sí** | — | Sí | Autenticarse en el servidor SMTP. Solo el Worker envía (`SendEmailsJob`); la API encola |
-| `Email:SmtpHost`, `SmtpPort`, `SmtpEnableSsl`, `From` | No | — | Sí | Servidor y remitente |
+| `Email:SmtpHost`, `SmtpPort`, `SmtpEnableSsl`, `From` | No | `SmtpHost`, en Production | Sí | Servidor y remitente |
 | `WhatsApp:AccessToken` | **Sí**, token de la app de Meta | — | Sí | Enviar mensajes por la Graph API (`SendWhatsAppJob`) |
 | `WhatsApp:AppSecret` | **Sí** | Sí | — | Verificar la firma HMAC-SHA256 de cada evento del webhook. Sin él se rechazan todos |
 | `WhatsApp:VerifyToken` | **Sí** (valor que eliges tú y das a Meta) | Sí | — | Responder a la verificación del webhook |

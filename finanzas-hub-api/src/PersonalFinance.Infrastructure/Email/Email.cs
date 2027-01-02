@@ -27,6 +27,9 @@ public sealed class EmailOptions
 
     public bool SmtpEnableSsl { get; set; } = true;
 
+    /// <summary>A server that takes the connection and never answers would hold back every other email. Not a setting.</summary>
+    internal TimeSpan SendLimit { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Folder for the .eml files when there is no SMTP server. Defaults to a folder in the temp directory.</summary>
     public string? PickupDirectory { get; set; }
 
@@ -88,14 +91,16 @@ internal sealed class EmailDispatcher(AppDbContext db, IOptions<EmailOptions> op
         var sent = 0;
         foreach (var email in batch)
         {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(options.Value.SendLimit);
             try
             {
-                await SendAsync(email, cancellationToken);
+                await SendAsync(email, limit.Token);
                 email.MarkSent(clock.UtcNow);
                 sent++;
             }
             // Whatever is wrong with one email, a malformed address included, is its own failure: it never holds back the others.
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 email.MarkFailed(exception.Message, clock.UtcNow);
                 logger.LogWarning(exception, "Email {EmailId} could not be sent (attempt {Attempt})", email.Id, email.Attempts);

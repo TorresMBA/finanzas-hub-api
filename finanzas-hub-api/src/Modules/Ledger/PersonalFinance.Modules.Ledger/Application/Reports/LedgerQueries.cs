@@ -118,11 +118,13 @@ internal sealed class LedgerQueries(ILedgerDb db, AccountBalances balances, NetW
         IReadOnlyCollection<Guid> categoryIds, DateOnly from, DateOnly to, CancellationToken cancellationToken)
     {
         var rows = await Transactions(from, to)
-            .Where(operation => operation.Kind == OperationKind.Expense && operation.CategoryId != null && categoryIds.Contains(operation.CategoryId.Value))
+            .Where(operation => (operation.Kind == OperationKind.Expense || operation.Kind == OperationKind.Refund)
+                && operation.CategoryId != null && categoryIds.Contains(operation.CategoryId.Value))
             .SelectMany(operation => operation.Entries, (operation, entry) => new
             {
-                operation.Id, operation.OccurredOn, operation.Description, CategoryId = operation.CategoryId!.Value, entry.AccountId, entry.Amount, entry.Currency,
-                entry.BaseAmount
+                operation.Id, operation.OccurredOn, operation.Description, CategoryId = operation.CategoryId!.Value, entry.AccountId, entry.Currency,
+                Amount = operation.Kind == OperationKind.Refund ? -entry.Amount : entry.Amount,
+                BaseAmount = operation.Kind == OperationKind.Refund ? -entry.BaseAmount : entry.BaseAmount
             })
             .ToListAsync(cancellationToken);
         var accountIds = rows.Select(row => row.AccountId).Distinct().ToList();
