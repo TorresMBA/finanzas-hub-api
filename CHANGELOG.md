@@ -27,6 +27,7 @@ API, Worker y web. Sale de una auditoría de integridad, seguridad, confiabilida
 
 - Los saldos leen solo los asientos de la persona, no los de todos. El Worker hace una consulta para saber a quién le toca Bluecoins, en lugar de varias por persona.
 - Una tarea del Worker que falla espera un minuto antes de repetirse.
+- El contenedor del Worker sube su límite de memoria de 256 MB a 456 MB (`APP_MEM_LIMIT=456m` en el pipeline de Mercury).
 - La documentación de eventos, tiempo real, importación, despliegue y puesta en marcha describe lo que hay hoy.
 
 ## [1.6.0] - 2027-01-01
