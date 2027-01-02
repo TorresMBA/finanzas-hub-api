@@ -105,6 +105,7 @@ internal sealed class BluecoinsSyncConfiguration : IEntityTypeConfiguration<Blue
         builder.Property(sync => sync.Id).ValueGeneratedNever();
         builder.Property<uint>("Version").IsRowVersion();
         builder.HasIndex(sync => new { sync.WorkspaceId, sync.OwnerUserId }).IsUnique().HasDatabaseName("ix_bluecoins_syncs_owner");
+        builder.Property(sync => sync.BaseCurrency).HasMaxLength(3);
 
         builder.OwnsMany(sync => sync.Accounts, accounts =>
         {
@@ -158,7 +159,19 @@ internal sealed class BluecoinsConnectionConfiguration : IEntityTypeConfiguratio
         builder.Property(connection => connection.RequestedMatches).HasConversion<string>().HasMaxLength(16);
         builder.Property(connection => connection.LastCheck).HasConversion<string>().HasMaxLength(32);
         builder.Property(connection => connection.CopyHash).HasMaxLength(64);
+        builder.Property(connection => connection.LastWrite).HasConversion<string>().HasMaxLength(16);
         builder.Property<uint>("Version").IsRowVersion();
         builder.HasIndex(connection => new { connection.WorkspaceId, connection.OwnerUserId }).IsUnique().HasDatabaseName("ix_bluecoins_connections_owner");
+    }
+}
+
+internal sealed class BluecoinsOriginalConfiguration : IEntityTypeConfiguration<BluecoinsOriginal>
+{
+    public void Configure(EntityTypeBuilder<BluecoinsOriginal> builder)
+    {
+        builder.ToTable("bluecoins_originals", Schemas.Integrations);
+        builder.HasKey(original => original.Id);
+        builder.Property(original => original.Id).ValueGeneratedNever();
+        builder.HasIndex(original => new { original.WorkspaceId, original.OwnerUserId, original.SavedAt }).HasDatabaseName("ix_bluecoins_originals_owner_saved_at");
     }
 }

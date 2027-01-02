@@ -79,6 +79,20 @@ Necesita la cuenta de servicio ya configurada en el servidor ([bluecoins-drive.m
 | 3.11 | Apaga el interruptor y registra otro gasto en el celular | No llega. Lo anterior se queda |
 | 3.12 | Con B, pega el enlace de la carpeta de A | No puede pasar de la comprobación: el código de B no está dentro |
 
+### Enviar también a Bluecoins (sin publicar)
+
+La primera vez, con el segundo celular y datos inventados.
+
+| # | Qué hacer | Qué debe pasar |
+|---|---|---|
+| 3.13 ★ | Con la carpeta compartida como Lector, enciende **Enviar también a Bluecoins** | No se enciende y dice que la cambies a Editor |
+| 3.14 ★ | Cámbiala a Editor en Drive y enciéndelo. Registra en la web un gasto con etiqueta, un ingreso y una transferencia. Pulsa **Sincronizar ahora** | En la lista pasan de «Sale con el próximo envío» a «Enviado». Lo anterior a encenderlo no aparece |
+| 3.15 ★ | Abre Bluecoins en el celular y deja que sincronice | Aparecen los tres, una vez cada uno, y los saldos cuadran |
+| 3.16 ★ | Edita uno en el celular, deja que sincronice y pulsa **Sincronizar ahora** | La web muestra el cambio, sin duplicarlo, y la lista queda vacía |
+| 3.17 ★ | Pon el celular sin conexión y registra un gasto en él. Registra otro en la web y envíalo. Vuelve a conectar el celular | No se pierde ninguno. El de la web puede tardar otra revisión en llegar |
+| 3.18 | Descarga una de las copias guardadas | Es un `.fydb` |
+| 3.19 | Apágalo y registra otro gasto en la web | No llega al celular |
+
 ## 4. Gastos compartidos y «Tu círculo» (1.2.0)
 
 | # | Qué hacer | Qué debe pasar |

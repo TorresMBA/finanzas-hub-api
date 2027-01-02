@@ -23,9 +23,13 @@ public sealed record BluecoinsSchedule(TimeSpan Interval, TimeSpan StaleAfter);
 /// <param name="CopyAt">When the copy of the last look was made.</param>
 /// <param name="SyncedAt">When something was last brought.</param>
 /// <param name="Waiting">Movements left for the person to look at.</param>
+/// <param name="IsWriting">Whether what is registered here is also written in Bluecoins.</param>
+/// <param name="LastWrite">How the last attempt to write ended.</param>
+/// <param name="WrittenAt">When something was last written.</param>
 public sealed record BluecoinsConnectionResponse(
     bool IsAvailable, string? ReaderEmail, bool IsEnabled, string? FolderId, string? Code, bool IsVerified, bool IsStarted, bool IsRequested, BluecoinsCheck? LastCheck,
-    DateTimeOffset? CheckedAt, DateTimeOffset? CopyAt, DateTimeOffset? SyncedAt, int Waiting);
+    DateTimeOffset? CheckedAt, DateTimeOffset? CopyAt, DateTimeOffset? SyncedAt, int Waiting, bool IsWriting, BluecoinsWrite? LastWrite,
+    DateTimeOffset? WrittenAt);
 
 /// <summary>The connection of the current person, as the page shows it.</summary>
 internal sealed class BluecoinsConnectionReader(IIntegrationsDb db, IBluecoinsDrive drive)
@@ -45,7 +49,7 @@ internal sealed class BluecoinsConnectionReader(IIntegrationsDb db, IBluecoinsDr
         return new BluecoinsConnectionResponse(
             drive.ReaderEmail is not null, drive.ReaderEmail, connection?.IsEnabled ?? false, connection?.FolderId, connection?.Code, connection?.VerifiedAt is not null,
             connection?.StartedAt is not null, connection?.RequestedAt is not null, connection?.LastCheck, connection?.CheckedAt, connection?.CopyAt, syncedAt,
-            connection?.Waiting ?? 0);
+            connection?.Waiting ?? 0, connection?.WritesSince is not null, connection?.LastWrite, connection?.WrittenAt);
     }
 
     /// <summary>The connection, when its folder was shown to be of the person.</summary>
@@ -72,7 +76,8 @@ internal sealed class GetBluecoinsConnectionHandler(BluecoinsConnectionReader re
 /// <param name="Folder">Its address in the browser, or its id.</param>
 public sealed record ConnectBluecoinsCommand(string? Folder) : ICommand<BluecoinsConnectionResponse>;
 
-internal sealed class ConnectBluecoinsHandler(IIntegrationsDb db, ImportReader imports, BluecoinsConnectionReader reader, IBluecoinsDrive drive, IAuditLog audit)
+internal sealed class ConnectBluecoinsHandler(
+    IIntegrationsDb db, ImportReader imports, BluecoinsConnectionReader reader, BluecoinsOutgoing outgoing, IBluecoinsDrive drive, IAuditLog audit)
     : ICommandHandler<ConnectBluecoinsCommand, BluecoinsConnectionResponse>
 {
     public async Task<Result<BluecoinsConnectionResponse>> HandleAsync(ConnectBluecoinsCommand command, CancellationToken cancellationToken)
@@ -98,6 +103,10 @@ internal sealed class ConnectBluecoinsHandler(IIntegrationsDb db, ImportReader i
         if (existing is null)
         {
             db.BluecoinsConnections.Add(connection);
+        }
+        else if (connection.WritesSince is null)
+        {
+            await outgoing.ReleaseUnsentAsync(cancellationToken);
         }
 
         audit.Record(new AuditEntry("integrations", "bluecoins.folder_set", "bluecoins_connection", connection.Id) { OwnerUserId = userId });

@@ -773,6 +773,11 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("last_check");
 
+                    b.Property<string>("LastWrite")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("last_write");
+
                     b.Property<DateTimeOffset?>("NextCheckAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("next_check_at");
@@ -817,6 +822,18 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("workspace_id");
 
+                    b.Property<DateTimeOffset?>("WritesSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("writes_since");
+
+                    b.Property<DateTimeOffset?>("WrittenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("written_at");
+
+                    b.Property<long?>("WrittenChange")
+                        .HasColumnType("bigint")
+                        .HasColumnName("written_change");
+
                     b.HasKey("Id")
                         .HasName("pk_bluecoins_connections");
 
@@ -848,6 +865,10 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         .HasColumnName("fingerprint")
                         .IsFixedLength();
 
+                    b.Property<bool>("IsAwaiting")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_awaiting");
+
                     b.Property<bool>("IsVoided")
                         .HasColumnType("boolean")
                         .HasColumnName("is_voided");
@@ -870,6 +891,10 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("owner_user_id");
 
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid")
                         .HasColumnName("workspace_id");
@@ -891,11 +916,52 @@ namespace PersonalFinance.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PersonalFinance.Modules.Integrations.Domain.BluecoinsOriginal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CopiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("copied_at");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("saved_at");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bluecoins_originals");
+
+                    b.HasIndex("WorkspaceId", "OwnerUserId", "SavedAt")
+                        .HasDatabaseName("ix_bluecoins_originals_owner_saved_at");
+
+                    b.ToTable("bluecoins_originals", "integrations");
+                });
+
             modelBuilder.Entity("PersonalFinance.Modules.Integrations.Domain.BluecoinsSync", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("BaseCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("base_currency");
 
                     b.Property<DateTimeOffset?>("CopiedAt")
                         .HasColumnType("timestamp with time zone")

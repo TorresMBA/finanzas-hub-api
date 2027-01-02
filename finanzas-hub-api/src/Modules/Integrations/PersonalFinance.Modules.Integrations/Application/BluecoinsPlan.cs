@@ -26,7 +26,10 @@ public enum BluecoinsChangeKind
     Pending,
 
     /// <summary>The copy no longer brings it, which is not how Bluecoins deletes: it waits for the person.</summary>
-    Missing
+    Missing,
+
+    /// <summary>It was sent from here and the phone wrote over it with its own copy: it is sent again.</summary>
+    ToSend
 }
 
 /// <summary>Why a movement waits.</summary>
@@ -90,7 +93,7 @@ public sealed class BluecoinsPlanner(
             }
         }
 
-        changes.AddRange(links.Where(link => !link.IsVoided && !found.Contains(link)).Select(link => new BluecoinsChange(BluecoinsChangeKind.Missing, null, link)));
+        changes.AddRange(links.Where(link => !link.IsVoided && !found.Contains(link)).Select(link => new BluecoinsChange(link.IsAwaiting ? BluecoinsChangeKind.ToSend : BluecoinsChangeKind.Missing, null, link)));
         return changes;
     }
 
@@ -115,6 +118,9 @@ public sealed class BluecoinsPlanner(
 
         return claimed;
     }
+
+    /// <summary>What a movement of the copy is here, hashed as it is for its link. Null when it cannot be taken.</summary>
+    public string? FingerprintOf(BluecoinsMovement movement) => Resolve(movement) is ({ } item, null) ? FingerprintOf(item) : null;
 
     private BluecoinsChange Known(BluecoinsMovement movement, BluecoinsLink link)
     {

@@ -24,7 +24,11 @@ public sealed record BluecoinsAccountRow(long Id, string? Name, long TypeId, str
 /// <summary>The tables of a backup, before giving them a meaning.</summary>
 public sealed record BluecoinsTables(
     IReadOnlyList<BluecoinsAccountRow> Accounts, IReadOnlyList<BluecoinsCategory> Categories, IReadOnlyList<BluecoinsTransactionRow> Transactions,
-    IReadOnlyDictionary<long, string> Items, ILookup<long, string> Labels);
+    IReadOnlyDictionary<long, string> Items, ILookup<long, string> Labels)
+{
+    /// <summary>When something was last changed in the phone, in milliseconds.</summary>
+    public long? LastChange { get; init; }
+}
 
 /// <param name="IsCreditCard">The ledger asks for its terms, so it is never opened by itself.</param>
 public sealed record BluecoinsAccount(long Id, string Name, string TypeName, string Currency, bool IsCreditCard, bool IsHidden);
@@ -77,6 +81,12 @@ public sealed record BluecoinsBackup(
 {
     public const int MaxBytes = 50 * 1024 * 1024;
 
+    /// <summary>When something was last changed in the phone, in milliseconds. It tells one copy from another and which is newer.</summary>
+    public long? LastChange { get; init; }
+
+    /// <summary>Every id that is taken, also by a reminder.</summary>
+    public IReadOnlySet<long> RowIds { get; init; } = new HashSet<long>();
+
     private const long OpeningBalance = 2;
     private const long Expense = 3;
     private const long Income = 4;
@@ -106,7 +116,11 @@ public sealed record BluecoinsBackup(
                 account.IsHidden)).ToList(),
             tables.Categories.Select(category => new BluecoinsCategory(category.Id, Clean(category.Name, 120), Clean(category.Group, 120))).ToList(),
             reader.Read().ToList(),
-            tables.Transactions.Count(row => row.Reminder == ReminderProjection));
+            tables.Transactions.Count(row => row.Reminder == ReminderProjection))
+        {
+            LastChange = tables.LastChange,
+            RowIds = tables.Transactions.Select(row => row.Id).ToHashSet()
+        };
     }
 
     private static bool HasRepeated(IEnumerable<long> ids)

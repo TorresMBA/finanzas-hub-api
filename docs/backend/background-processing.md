@@ -16,7 +16,7 @@ Todo lo que corre sin una petición es un job del Worker, en `PersonalFinance.Wo
 | Vencimiento de tarjeta | Ledger, invocado por el ciclo de Scheduling | Cada 15 min | Clave de deduplicación |
 | Aportes automáticos a metas | Goals, vía `IScheduledActionHandler` | Con el ciclo de Scheduling | `(rule_id, scheduled_date)` |
 | Análisis de archivo importado | Integrations | Cada pocos segundos, sobre las sesiones en estado `Uploaded` | Estado de la sesión |
-| Sincronización de Bluecoins (`SyncBluecoinsJob`) | Integrations | Cada minuto mira a quién le toca; cada persona, cada 30 min o al pedirlo | Huella de la copia y enlace por movimiento |
+| Sincronización de Bluecoins (`SyncBluecoinsJob`) | Integrations | Cada minuto mira a quién le toca; cada persona, cada 30 min o al pedirlo. Si lo encendió, después envía lo registrado aquí | Huella de la copia y enlace por movimiento, con su ID guardado antes de subir |
 | Interés de cuotas (Fase 14) | Ledger | Diario | `(plan_id, number)` |
 | Tipos de cambio y precios (futuro) | Ledger, Investments | Diario | `(base, quote, as_of, source)` |
 | Invitaciones caducadas y notificaciones antiguas | Workspaces, Notifications | Diario | Natural |

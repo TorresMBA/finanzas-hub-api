@@ -4,6 +4,14 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
+API, Worker y web. Trae la migración `AddBluecoinsWriting`, que solo añade columnas y una tabla. La API y el Worker se despliegan antes que la web. No pide configuración nueva.
+
+### Añadido
+
+- **Integraciones → Enviar también a Bluecoins.** Los gastos, ingresos y transferencias registrados en la web llegan a la app del celular. Apagado por defecto; la carpeta tiene que estar compartida como editor ([bluecoins-drive.md](docs/devops/bluecoins-drive.md), [ADR-026](docs/adr/ADR-026-escribir-en-bluecoins.md)).
+- Lista de lo que va al celular, con su estado o el motivo de que no pueda ir, y descarga de las tres últimas copias de antes de escribir.
+- Claves opcionales `Bluecoins:MaxWrites` (50) y `Bluecoins:QuietSeconds` (120).
+
 ## [1.4.1] - 2027-01-01
 
 Solo API y Worker; la web sigue en 1.4.0. No cambia nada para quien la usa. Lleva lo de la 1.4.0, cuya API no llegó a desplegarse, incluidas sus dos migraciones.

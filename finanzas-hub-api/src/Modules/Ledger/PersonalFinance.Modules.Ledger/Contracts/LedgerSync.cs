@@ -12,10 +12,11 @@ public sealed record LedgerSyncWrite(Guid OperationId, LedgerImportItem Item);
 /// <summary>A movement registered by hand or imported from a file that turns out to be one of the other application.</summary>
 public sealed record LedgerSyncAdoption(Guid OperationId, Guid SourceId);
 
+/// <param name="Releases">Movements that stop being of the other application, because they never got there: the person can change them again.</param>
 /// <param name="NewsFrom">New movements from this day on are told like any other: a large one, a budget that runs out. Null tells nothing.</param>
 public sealed record LedgerSyncBatch(
     IReadOnlyList<LedgerSyncPost> Posts, IReadOnlyList<LedgerSyncWrite> Writes, IReadOnlyList<Guid> Voids, IReadOnlyList<LedgerSyncAdoption> Adoptions, string VoidReason,
-    DateOnly? NewsFrom = null);
+    DateOnly? NewsFrom = null, IReadOnlyList<Guid>? Releases = null);
 
 /// <summary>What could not be done does not stop the rest: it says why, by the position it had in its list.</summary>
 /// <param name="Posted">The id of the operation of each post; null for one that was refused.</param>
@@ -28,6 +29,11 @@ public sealed record LedgerSyncOutcome(IReadOnlyList<Guid?> Posted, IReadOnlyDic
 public sealed record LedgerUnsyncedMovement(
     Guid OperationId, LedgerImportKind Kind, Guid AccountId, Guid? CounterAccountId, DateOnly OccurredOn, decimal Amount, decimal? CounterAmount, string Description,
     bool CanBeAdopted);
+
+/// <summary>A movement in force as the person registered it here, to tell the other application about it.</summary>
+/// <param name="RegisteredAt">When it was registered, which is not the day it happened.</param>
+/// <param name="CanBeAdopted">False when something else depends on it: see <see cref="LedgerUnsyncedMovement"/>.</param>
+public sealed record LedgerOutgoingMovement(Guid OperationId, DateTimeOffset RegisteredAt, LedgerImportItem Item, bool CanBeAdopted);
 
 /// <summary>What a movement of the synchronisation does to an account.</summary>
 public sealed record LedgerSyncedEntry(Guid OperationId, Guid AccountId, decimal SignedAmount);
@@ -45,7 +51,10 @@ public interface ILedgerSync
     /// <summary>What the movements of the synchronisation in force do to each account.</summary>
     Task<IReadOnlyList<LedgerSyncedEntry>> GetSyncedAsync(CancellationToken cancellationToken);
 
-    /// <summary>Registers, writes again, voids and adopts movements in the transaction of the caller.</summary>
+    /// <summary>The income, expenses and transfers registered by hand from a moment on, and those of the synchronisation named.</summary>
+    Task<IReadOnlyList<LedgerOutgoingMovement>> GetOutgoingAsync(DateTimeOffset since, IReadOnlyCollection<Guid> synced, CancellationToken cancellationToken);
+
+    /// <summary>Registers, writes again, voids, adopts and releases movements in the transaction of the caller.</summary>
     Task<LedgerSyncOutcome> ApplyAsync(LedgerSyncBatch batch, CancellationToken cancellationToken);
 }
 

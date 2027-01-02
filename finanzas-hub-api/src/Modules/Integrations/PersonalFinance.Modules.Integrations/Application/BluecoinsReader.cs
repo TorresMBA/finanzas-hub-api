@@ -94,13 +94,16 @@ internal sealed class BluecoinsReader(
         return await DescribeAsync(backup.Value, sync, await PlanAsync(backup.Value, sync, links, cancellationToken), cancellationToken);
     }
 
-    public async Task<List<BluecoinsChange>> PlanAsync(BluecoinsBackup backup, BluecoinsSync sync, IReadOnlyList<BluecoinsLink> links, CancellationToken cancellationToken)
+    public async Task<List<BluecoinsChange>> PlanAsync(BluecoinsBackup backup, BluecoinsSync sync, IReadOnlyList<BluecoinsLink> links, CancellationToken cancellationToken) =>
+        (await PlannerAsync(backup, sync, links, cancellationToken)).Plan(backup);
+
+    public async Task<BluecoinsPlanner> PlannerAsync(BluecoinsBackup backup, BluecoinsSync sync, IReadOnlyList<BluecoinsLink> links, CancellationToken cancellationToken)
     {
         var accounts = await AccountsAsync(cancellationToken);
         return new BluecoinsPlanner(sync, links, accounts.ToDictionary(account => account.Id, account => account.Currency), await ledger.GetUnsyncedAsync(cancellationToken))
         {
             Currencies = backup.Accounts.ToDictionary(account => account.Id, account => account.Currency)
-        }.Plan(backup);
+        };
     }
 
     public BluecoinsCountsResponse Count(IReadOnlyList<BluecoinsChange> changes, int reminders)
@@ -119,7 +122,7 @@ internal sealed class BluecoinsReader(
     public static List<BluecoinsChangeResponse> List(BluecoinsBackup backup, IEnumerable<BluecoinsChange> changes)
     {
         var names = backup.Accounts.ToDictionary(account => account.Id, account => account.Name);
-        return changes.Where(change => change.Kind != BluecoinsChangeKind.Unchanged).GroupBy(change => change.Kind).OrderBy(group => group.Key)
+        return changes.Where(change => change.Kind is not (BluecoinsChangeKind.Unchanged or BluecoinsChangeKind.ToSend)).GroupBy(change => change.Kind).OrderBy(group => group.Key)
             .SelectMany(group => group.OrderByDescending(change => change.Movement?.OccurredOn).Take(MaxListed))
             .Select(change => new BluecoinsChangeResponse(
                 Text(change.Movement?.Id ?? change.Link!.ExternalId), change.Kind, change.Reason, change.Reason == BluecoinsPendingReason.Unreadable ? change.Movement?.Issue : null, change.Movement?.Kind ?? change.Link!.Kind, change.Movement?.OccurredOn,
@@ -171,7 +174,10 @@ internal sealed class BluecoinsReader(
         BluecoinsBackup backup, BluecoinsSync sync, IReadOnlyList<BluecoinsChange> changes, IReadOnlyList<LedgerAccountBalance> accounts, IReadOnlyList<LedgerSyncedEntry> synced)
     {
         var theirs = backup.Movements.Where(movement => !movement.IsDeleted).SelectMany(EffectsOf).ToLookup(effect => effect.AccountId, effect => effect.Amount);
-        var ours = synced.ToLookup(entry => entry.AccountId, entry => entry.SignedAmount);
+
+        // What is on its way there is still only here.
+        var onTheWay = changes.Where(change => change.Kind == BluecoinsChangeKind.ToSend).Select(change => change.Link!.OperationId).ToHashSet();
+        var ours = synced.Where(entry => !onTheWay.Contains(entry.OperationId)).ToLookup(entry => entry.AccountId, entry => entry.SignedAmount);
         var current = accounts.ToDictionary(account => account.Id, account => account.Balance);
 
         // Of what is said to be up to date, whatever the two places do not agree on.

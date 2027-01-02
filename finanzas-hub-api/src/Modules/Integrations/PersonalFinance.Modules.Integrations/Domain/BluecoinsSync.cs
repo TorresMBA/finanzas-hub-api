@@ -29,6 +29,9 @@ public sealed class BluecoinsSync : AggregateRoot, IOwned
 
     public DateTimeOffset? SyncedAt { get; private set; }
 
+    /// <summary>The currency Bluecoins keeps every amount in. Only accounts in it can be written there.</summary>
+    public string? BaseCurrency { get; private set; }
+
     public IReadOnlyCollection<BluecoinsAccountMap> Accounts => _accounts.AsReadOnly();
 
     public IReadOnlyCollection<BluecoinsCategoryMap> Categories => _categories.AsReadOnly();
@@ -67,7 +70,7 @@ public sealed class BluecoinsSync : AggregateRoot, IOwned
     public Guid? CategoryOf(long? externalId, bool isIncome) =>
         _categories.FirstOrDefault(category => category.ExternalId == externalId && category.IsIncome == isIncome)?.CategoryId;
 
-    public Result Bring(DateTimeOffset copiedAt, DateTimeOffset now)
+    public Result Bring(DateTimeOffset copiedAt, string baseCurrency, DateTimeOffset now)
     {
         if (copiedAt > now.AddHours(1))
         {
@@ -80,7 +83,7 @@ public sealed class BluecoinsSync : AggregateRoot, IOwned
             return Error.Conflict("bluecoins.copy_older", "A newer copy was already synchronised.");
         }
 
-        (CopiedAt, SyncedAt) = (copiedAt, now);
+        (CopiedAt, SyncedAt, BaseCurrency) = (copiedAt, now, baseCurrency);
         return Result.Success();
     }
 }
@@ -153,6 +156,12 @@ public sealed class BluecoinsLink : Entity, IOwned
     /// <summary>Since when a copy does not bring it, which Bluecoins does not do by itself. It is not voided: a person looks at it.</summary>
     public DateTimeOffset? MissingSince { get; private set; }
 
+    /// <summary>It was registered here and the phone has not shown yet that it has it.</summary>
+    public bool IsAwaiting { get; private set; }
+
+    /// <summary>When it was put in the copy of the cloud. Null while it waits for its turn, also again if the phone wrote over it.</summary>
+    public DateTimeOffset? SentAt { get; private set; }
+
     public static BluecoinsLink Create(
         Guid workspaceId, Guid ownerUserId, long externalId, long? counterExternalId, ImportKind kind, string fingerprint) => new(NewId())
     {
@@ -164,7 +173,24 @@ public sealed class BluecoinsLink : Entity, IOwned
         Fingerprint = fingerprint
     };
 
+    /// <summary>One that goes from here to Bluecoins, with the id it will have there.</summary>
+    public static BluecoinsLink Outgoing(
+        Guid workspaceId, Guid ownerUserId, long externalId, long? counterExternalId, ImportKind kind, string fingerprint, Guid operationId)
+    {
+        var link = Create(workspaceId, ownerUserId, externalId, counterExternalId, kind, fingerprint);
+        (link.OperationId, link.IsAwaiting) = (operationId, true);
+        return link;
+    }
+
     public void PointTo(Guid operationId) => OperationId = operationId;
+
+    public void Sent(DateTimeOffset now) => SentAt = now;
+
+    /// <summary>A copy the phone made does not bring it: it kept its own, so it is sent again.</summary>
+    public void Overwritten() => SentAt = null;
+
+    /// <summary>The phone has it. From now on it is like any other.</summary>
+    public void Arrived() => IsAwaiting = false;
 
     public void Written(long externalId, long? counterExternalId, ImportKind kind, string fingerprint) =>
         (ExternalId, CounterExternalId, Kind, Fingerprint, IsVoided, MissingSince) = (externalId, counterExternalId, kind, fingerprint, false, null);

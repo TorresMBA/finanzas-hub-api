@@ -137,6 +137,9 @@ public sealed class Operation : AggregateRoot, IOwned
         SourceId = id;
     }
 
+    /// <summary>It is of the person again, as if they had just registered it by hand.</summary>
+    public void Release() => (SourceModule, SourceType, SourceId) = (null, null, null);
+
     /// <summary>Says the expense was paid with what was saved for a goal. Only an expense can be.</summary>
     public void MarkFundedByGoal(Guid goalId)
     {

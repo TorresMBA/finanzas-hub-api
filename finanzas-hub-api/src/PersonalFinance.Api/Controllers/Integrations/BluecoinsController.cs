@@ -223,6 +223,42 @@ public sealed class BluecoinsController : ApiControllerBase
         ToActionResult(
             await handler.HandleAsync(new RequestBluecoinsSyncCommand(request.Matches ?? BluecoinsMatches.Hold, request.ConfirmedRemovals), cancellationToken), Accepted);
 
+    /// <summary>
+    /// Starts or stops writing in Bluecoins what the person registers here. Only new income, expenses and transfers go;
+    /// once there, they are corrected there. The folder has to be shared to edit.
+    /// </summary>
+    [HttpPut("connection/writing", Name = "TurnBluecoinsWriting")]
+    [ProducesResponseType<BluecoinsConnectionResponse>(StatusCodes.Status200OK)]
+    [Problem(StatusCodes.Status409Conflict)]
+    [Problem(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> TurnWriting(
+        Guid workspaceId, TurnBluecoinsRequest request, [FromServices] ICommandHandler<TurnBluecoinsWritingCommand, BluecoinsConnectionResponse> handler,
+        CancellationToken cancellationToken) =>
+        ToActionResult(await handler.HandleAsync(new TurnBluecoinsWritingCommand(request.IsEnabled!.Value), cancellationToken), Ok);
+
+    /// <summary>What was registered here and the phone does not have yet, and what cannot go and why.</summary>
+    [HttpGet("connection/outgoing", Name = "ListBluecoinsOutgoing")]
+    [ProducesResponseType<IReadOnlyList<BluecoinsOutgoingResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Outgoing(
+        Guid workspaceId, [FromServices] IQueryHandler<ListBluecoinsOutgoingQuery, IReadOnlyList<BluecoinsOutgoingResponse>> handler, CancellationToken cancellationToken) =>
+        ToActionResult(await handler.HandleAsync(new ListBluecoinsOutgoingQuery(), cancellationToken), Ok);
+
+    /// <summary>The last copies of the phone, kept from before writing in them.</summary>
+    [HttpGet("connection/originals", Name = "ListBluecoinsOriginals")]
+    [ProducesResponseType<IReadOnlyList<BluecoinsOriginalResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Originals(
+        Guid workspaceId, [FromServices] IQueryHandler<ListBluecoinsOriginalsQuery, IReadOnlyList<BluecoinsOriginalResponse>> handler, CancellationToken cancellationToken) =>
+        ToActionResult(await handler.HandleAsync(new ListBluecoinsOriginalsQuery(), cancellationToken), Ok);
+
+    /// <summary>One of those copies, to restore it in the phone.</summary>
+    [HttpGet("connection/originals/{originalId:guid}", Name = "DownloadBluecoinsOriginal")]
+    [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, "application/octet-stream")]
+    public async Task<IActionResult> Original(
+        Guid workspaceId, Guid originalId, [FromServices] IQueryHandler<GetBluecoinsOriginalQuery, BluecoinsOriginal> handler, CancellationToken cancellationToken) =>
+        ToActionResult(
+            await handler.HandleAsync(new GetBluecoinsOriginalQuery(originalId), cancellationToken),
+            original => File(original.Content, "application/octet-stream", $"Bluecoins_{original.CopiedAt:yyyy-MM-dd_HH_mm_ss}.fydb"));
+
     private static long Id(string? externalId) => long.Parse(externalId!, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
 
     private async Task<byte[]> ReadBodyAsync(CancellationToken cancellationToken)

@@ -95,6 +95,22 @@ Cada persona lo activa en `/integrations`; está apagado por defecto. Cómo se c
 - `SyncBluecoinsJob` mira cada minuto a quién le toca: cada 30 minutos, o enseguida si lo pidió. Actúa como cada persona, sin saltarse el filtro de dueño, y el fallo de una no detiene a las demás. Solo llama a Google por quien lo tiene encendido y confirmado.
 - Una copia igual a la anterior (mismo `md5Checksum`) no se descarga. Si Google falla, se reintenta a los 5 minutos y lo pedido sigue pedido.
 - Avisos con la categoría `Sync`, una vez por copia: pide confirmación, no se puede abrir la carpeta, copia ilegible o 48 horas sin una nueva.
-- La tabla es `bluecoins_connections`, una por persona y libro. `GoogleBluecoinsDrive` habla con Google sin su SDK, con permiso de solo lectura.
+- La tabla es `bluecoins_connections`, una por persona y libro. `GoogleBluecoinsDrive` habla con Google sin su SDK, con permiso de solo lectura salvo para lo siguiente.
+
+### Enviar a Bluecoins
+
+Apagado por defecto. Por qué y cómo se escribe: [ADR-026](../adr/ADR-026-escribir-en-bluecoins.md).
+
+| Endpoint (`W/bluecoins/connection`) | Qué hace |
+|---|---|
+| `PUT /writing` | Enciende o apaga. Al encender comprueba que la carpeta esté compartida como editor (`bluecoins.folder_read_only`) |
+| `GET /outgoing` | Lo registrado aquí que el celular aún no tiene: por salir, enviado, o por qué no puede ir |
+| `GET /originals`, `GET /originals/{id}` | Las tres últimas copias de antes de escribir, y su descarga |
+
+- Después de traer, el job hace cuatro pasos, cada uno en su propio ámbito: descargar (`DraftBluecoinsCopy`), preparar y guardar los ID (`PackBluecoinsCopy`), subir (`SendBluecoinsParcel`) y anotar (`RecordBluecoinsWrite`). Ninguna transacción espera a Google.
+- El ledger dice qué se registró con `ILedgerSync.GetOutgoingAsync`. Al prepararlo pasa a ser de Bluecoins, así que deja de editarse aquí. Si se apaga sin haber salido, vuelve a ser de la persona (`Releases`).
+- `bluecoins_links.is_awaiting` marca lo que el celular aún no confirmó y `sent_at`, lo que ya está en la nube. Una copia del celular que lo trae lo confirma; una que no lo trae hace que se envíe otra vez, con el mismo ID.
+- No se envía lo importado de un archivo, lo de fecha futura ni lo que se parece a un movimiento que espera a la persona.
+- Las copias guardadas están en `bluecoins_originals`, privadas de cada persona.
 
 Desde la fase 12 también se sube un **Excel (.xlsx)** de banco (formato `Xlsx`): su primera hoja se lee con `ISpreadsheets` y pasa por el mismo lector que la tabla de un CSV.
