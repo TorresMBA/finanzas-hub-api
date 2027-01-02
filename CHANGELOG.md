@@ -4,7 +4,9 @@ Lo que cambia en cada versión de PersonalHub (API, Worker y web). El formato si
 
 ## [Sin publicar]
 
-API, Worker y web. Trae las migraciones `ImportTemplate`, `ImportSendsToBluecoins` e `ImportUndo`, que solo admiten un formato y un estado más y añaden dos columnas en `import_sessions`. No pide configuración nueva.
+## [1.6.0] - 2027-01-01
+
+API, Worker y web. Trae las migraciones `ImportTemplate`, `ImportSendsToBluecoins` e `ImportUndo`, que solo admiten un formato y un estado más y añaden dos columnas en `import_sessions`. La API y el Worker se despliegan antes que la web. No pide configuración nueva.
 
 ### Añadido
 
